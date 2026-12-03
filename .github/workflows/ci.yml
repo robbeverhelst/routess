@@ -274,7 +274,7 @@ jobs:
       # auth token is forwarded to buildx via the secret mount in
       # docker-bake.hcl and never enters image layers.
       - name: Load Sentry secrets from 1Password
-        uses: 1password/load-secrets-action@70062d7a876d3eb6334754fa26efd2fbd90c32f2 # v5
+        uses: 1password/load-secrets-action@55bb48c218ea7595f76ba4566718d9d09d9ab9c8 # v5
         with:
           export-env: true
         env:
