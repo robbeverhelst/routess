@@ -34,7 +34,10 @@ export interface PublicProfile {
 // Revalidate within the VisibilityPropagation bound (CONTEXT.md, ADR 0032):
 // a Route flipped back to private must drop off the profile page within 60s.
 export async function fetchPublicProfile(handle: string): Promise<PublicProfile | null> {
-	const res = await fetch(`${API_URL}/api/v1/profiles/${encodeURIComponent(handle)}`, { headers: internalHeaders(), next: { revalidate: 60 } });
+	const res = await fetch(`${API_URL}/api/v1/profiles/${encodeURIComponent(handle)}`, {
+		headers: internalHeaders(),
+		next: { revalidate: 60 },
+	});
 	if (res.status === 404) return null;
 	if (!res.ok) throw new Error(`Profile fetch failed with ${res.status}`);
 	return (await res.json()) as PublicProfile;

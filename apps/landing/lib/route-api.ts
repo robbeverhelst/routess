@@ -1,4 +1,5 @@
 import type { RouteVisibility } from "@routess/core";
+
 import { internalHeaders } from "./internal";
 
 // Server-side base (in-cluster service URL via Helm); the browser-facing API
@@ -41,7 +42,10 @@ export interface PublicRouteSummary {
 // Revalidate within the VisibilityPropagation bound (CONTEXT.md, ADR 0032):
 // a route flipped back to private must drop off the public page within 60s.
 export async function fetchPublicRoute(ref: number | string): Promise<PublicRoute | null> {
-	const res = await fetch(`${API_URL}/api/v1/routes/${encodeURIComponent(String(ref))}`, { headers: internalHeaders(), next: { revalidate: 60 } });
+	const res = await fetch(`${API_URL}/api/v1/routes/${encodeURIComponent(String(ref))}`, {
+		headers: internalHeaders(),
+		next: { revalidate: 60 },
+	});
 	if (res.status === 404) return null;
 	if (!res.ok) throw new Error(`Route fetch failed with ${res.status}`);
 	return (await res.json()) as PublicRoute;
@@ -66,7 +70,10 @@ export interface PublicExternalRoute {
 // ExternalRoutes are immutable between weekly seed refreshes (ADR 0035), so a
 // longer revalidation window than user routes is safe.
 export async function fetchExternalRoute(externalId: number): Promise<PublicExternalRoute | null> {
-	const res = await fetch(`${API_URL}/api/v1/external-routes/${externalId}`, { headers: internalHeaders(), next: { revalidate: 3600 } });
+	const res = await fetch(`${API_URL}/api/v1/external-routes/${externalId}`, {
+		headers: internalHeaders(),
+		next: { revalidate: 3600 },
+	});
 	if (res.status === 404) return null;
 	if (!res.ok) throw new Error(`External route fetch failed with ${res.status}`);
 	return (await res.json()) as PublicExternalRoute;
