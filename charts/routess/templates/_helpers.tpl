@@ -315,6 +315,11 @@ validates the same production config, so it needs every value the api needs.
     secretKeyRef:
       name: {{ include "routess.fullname" . }}-api
       key: pat-pepper
+- name: INTERNAL_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "routess.fullname" . }}-api
+      key: internal-key
 {{- if .Values.api.secrets.umamiDatabaseUrl }}
 - name: UMAMI_DATABASE_URL
   valueFrom:

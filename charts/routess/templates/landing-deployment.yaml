@@ -53,6 +53,12 @@ spec:
             {{- end }}
             {{- end }}
             {{- include "routess.umamiEnv" . | nindent 12 }}
+            - name: INTERNAL_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "routess.fullname" . }}-api
+                  key: internal-key
+                  optional: true
           securityContext:
             {{- toYaml .Values.landing.containerSecurityContext | nindent 12 }}
           resources:

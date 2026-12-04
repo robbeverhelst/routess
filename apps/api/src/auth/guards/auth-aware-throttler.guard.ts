@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 
-import { Injectable } from "@nestjs/common";
+import { type ExecutionContext, Injectable } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
 
 import { PAT_TOKEN_PREFIX } from "../personal-access-tokens.service";
@@ -18,6 +18,15 @@ import { PAT_TOKEN_PREFIX } from "../personal-access-tokens.service";
 // metrics / log lines) and stable per token.
 @Injectable()
 export class AuthAwareThrottlerGuard extends ThrottlerGuard {
+	// The landing's server-side renders all come from one address, so a crawler
+	// burst used up that address's bucket and the public pages answered 500.
+	// Requests carrying the deployment's INTERNAL_KEY (x-routess-internal) skip it.
+	protected override async shouldSkip(context: ExecutionContext): Promise<boolean> {
+		const req = context.switchToHttp().getRequest<{ headers?: Record<string, unknown> }>();
+		if (isInternalRequest(req?.headers?.["x-routess-internal"], process.env.INTERNAL_KEY)) return true;
+		return super.shouldSkip(context);
+	}
+
 	protected override getTracker(req: Record<string, unknown>): Promise<string> {
 		const headers = req.headers as Record<string, unknown> | undefined;
 		const authHeader = headers?.authorization;
@@ -30,4 +39,12 @@ export class AuthAwareThrottlerGuard extends ThrottlerGuard {
 		}
 		return super.getTracker(req);
 	}
+}
+
+/** True when the header matches the configured internal key; never with no key set. */
+export function isInternalRequest(header: unknown, key: string | undefined): boolean {
+	if (!key || typeof header !== "string") return false;
+	const a = Buffer.from(header);
+	const b = Buffer.from(key);
+	return a.length === b.length && timingSafeEqual(a, b);
 }
