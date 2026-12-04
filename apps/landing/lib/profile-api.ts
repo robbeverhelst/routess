@@ -1,3 +1,5 @@
+import { internalHeaders } from "./internal";
+
 // Server-side profile fetches for the /u/{handle} pages and the sitemap.
 // Mirrors lib/route-api.ts conventions.
 const API_URL = process.env.API_URL ?? "https://api.routess.com";
@@ -32,7 +34,7 @@ export interface PublicProfile {
 // Revalidate within the VisibilityPropagation bound (CONTEXT.md, ADR 0032):
 // a Route flipped back to private must drop off the profile page within 60s.
 export async function fetchPublicProfile(handle: string): Promise<PublicProfile | null> {
-	const res = await fetch(`${API_URL}/api/v1/profiles/${encodeURIComponent(handle)}`, { next: { revalidate: 60 } });
+	const res = await fetch(`${API_URL}/api/v1/profiles/${encodeURIComponent(handle)}`, { headers: internalHeaders(), next: { revalidate: 60 } });
 	if (res.status === 404) return null;
 	if (!res.ok) throw new Error(`Profile fetch failed with ${res.status}`);
 	return (await res.json()) as PublicProfile;
@@ -46,7 +48,7 @@ export interface IndexableProfile {
 // Indexable Profiles for the sitemap (the API applies the >= 3 Indexable
 // routes gate).
 export async function fetchIndexableProfiles(): Promise<IndexableProfile[]> {
-	const res = await fetch(`${API_URL}/api/v1/profiles`, { next: { revalidate: 3600 } });
+	const res = await fetch(`${API_URL}/api/v1/profiles`, { headers: internalHeaders(), next: { revalidate: 3600 } });
 	if (!res.ok) return [];
 	return (await res.json()) as IndexableProfile[];
 }
