@@ -50,3 +50,4 @@ bun run build:images # docker buildx bake all images
 - SEO conventions: `docs/agents/seo.md`
 - Domain conventions: `docs/agents/domain.md` and `CONTEXT.md`
 - Architecture decisions: `docs/adr/`
+- Architecture reviews (deepening reports): `docs/architecture/`
