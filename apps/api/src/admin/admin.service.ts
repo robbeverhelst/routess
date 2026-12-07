@@ -17,6 +17,7 @@ import {
 	PRO_UNTIL_SORT_SQL,
 	PRO_UNTIL_SQL,
 } from "../entitlements/plan-status";
+import { ownerRouteCountSql } from "../route-library/route-library.service";
 import { TtlCache } from "./admin-cache";
 import { AdminProService } from "./admin-pro.service";
 import type { AdminRouteDetailDto, AdminRouteListDto, AdminRouteListItemDto } from "./dto/admin-route.dto";
@@ -243,7 +244,7 @@ export class AdminService {
 			`select u."id", u."email", u."name", u."role", u."is_email_verified" as "isEmailVerified",
 			        u."created_at" as "createdAt", u."deleted_at" as "deletedAt",
 			        (select max(s."last_activity") from "session" s where s."user_id" = u."id") as "lastActiveAt",
-			        (select count(*)::int from "route" r where r."user_id" = u."id" and r."deleted_at" is null) as "routeCount",
+			        ${ownerRouteCountSql("u")} as "routeCount",
 			        ${PLAN_KIND_SQL} as "planKind", ${PRO_UNTIL_SQL} as "proUntil", ${PRO_PERMANENT_SQL} as "proPermanent"
 			 from "user" u
 			 ${PLAN_SUMMARY_JOINS_SQL}
