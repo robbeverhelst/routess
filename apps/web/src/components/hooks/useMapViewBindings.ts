@@ -4,6 +4,7 @@ import { useCallback, useEffect } from "react";
 import { initializeSourcesAndLayers } from "@/features/routing/managers/MapLayerManager";
 import { readMapPalette } from "@/features/routing/managers/mapPalette";
 import { syncMapView } from "@/features/routing/managers/MapViewAdapter";
+import { routeDraftCommands } from "@/features/routing/routeDraftCommands";
 import { useRoutingStore } from "@/features/routing/routingStore";
 import { onAppEvent } from "@/lib/app-events";
 import { Logger } from "@/lib/logger";
@@ -34,7 +35,6 @@ export const useMapViewBindings = ({ map, userLocation, isOnline }: UseMapViewBi
 	const showPois = useRedesignSettingsStore((s) => s.showPois);
 	const mapStyleKey = useRedesignSettingsStore((s) => s.mapStyle);
 	const isMapLocked = useRoutingStore((s) => s.isMapLocked);
-	const setIsMapLocked = useRoutingStore((s) => s.setIsMapLocked);
 
 	const applyPoiVisibility = useCallback(
 		(visible: boolean) => {
@@ -90,10 +90,10 @@ export const useMapViewBindings = ({ map, userLocation, isOnline }: UseMapViewBi
 	// Auto-lock when going offline
 	useEffect(() => {
 		if (!isOnline && !isMapLocked) {
-			setIsMapLocked(true);
+			routeDraftCommands.setMapLocked(true);
 			Logger.info("[useMapViewBindings] Map automatically locked due to offline status");
 		}
-	}, [isOnline, isMapLocked, setIsMapLocked]);
+	}, [isOnline, isMapLocked]);
 
 	// Compute initial sun position when location becomes available
 	useEffect(() => {
