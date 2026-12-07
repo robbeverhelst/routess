@@ -13,6 +13,7 @@ Decided 2026-06-05. Strategy: organic user acquisition, Belgium/Dutch first, glo
 
 - Only **Indexable** Routes (see CONTEXT.md) go in sitemaps and may be indexed. Public-but-below-the-bar routes render with `noindex`. `unlisted` is always `noindex, nofollow` and never in a sitemap; `private` is 404 to non-owners.
 - Sitemaps: segmented sitemap index per page type (static pages, routes, hubs), only canonical 200-status indexable URLs. No noindex/redirect URLs in sitemaps.
+- Sitemap hreflang = page-head hreflang, `x-default` included (decided 2026-12-07; Google accepts `x-default` in sitemap `xhtml:link` alternates). Both come from `alternatesFor` in `apps/landing/lib/seo.ts`; never hand-build an hreflang cluster elsewhere.
 - Do not use the Google Indexing API for route pages (it is restricted to job postings/livestreams). Sitemaps + internal links only.
 - Never let a templated page exist without genuinely unique data on it. Thin programmatic pages get domains demoted; when in doubt, `noindex` or don't generate the page.
 
