@@ -5,12 +5,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { useGoPro, useProGateReason } from "@/features/billing/proGates";
 import { candidateWaypoints, startGeneration } from "@/features/generation/generationService";
 import { useRouteDraftEditor } from "@/features/routing/RouteDraftEditorProvider";
+import { useRoutingStore } from "@/features/routing/routingStore";
 import { useIsMobile } from "@/hooks/useViewport";
 import { emitAppEvent } from "@/lib/app-events";
 import { useT } from "@/lib/i18n";
 import { type GenerationCandidateView, useGenerationStore } from "@/stores/generationStore";
 import { useLoopPreferencesStore } from "@/stores/loopPreferencesStore";
-import { useRoutingStore } from "@/stores/routingStore";
 import { useToastStore } from "@/stores/toastStore";
 import { useUiStore } from "@/stores/uiStore";
 

@@ -5,9 +5,9 @@ import { useWaypointError } from "@/components/hooks/useWaypointError";
 import { useMapInteraction } from "@/components/providers/MapInteractionProvider";
 import type { PopupInfo as MapPopupInfo } from "@/features/routing/managers/MapInteractionManager";
 import type { RouteDraftEditor } from "@/features/routing/RouteDraftEditor";
+import { useHasRoute, useRouteDistance, useRouteDuration } from "@/features/routing/routingStore";
 import { useServiceWorker } from "@/hooks/useServiceWorker";
 import { useUndoRedoState } from "@/hooks/useUndoRedoState";
-import { useHasRoute, useRouteDistance, useRouteDuration } from "@/stores/routingStore";
 import { useUiStore } from "@/stores/uiStore";
 
 interface UseMapWithRoutingStateOptions {

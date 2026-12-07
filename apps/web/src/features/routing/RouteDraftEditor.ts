@@ -14,12 +14,12 @@ import type { GeoJSONSource, Map as MapboxMap } from "mapbox-gl";
 import type { LocalRoute } from "@/features/localRoutes/localRouteDb";
 import { useLocalRoutesStore } from "@/features/localRoutes/localRoutesStore";
 import type { RouteBaseline } from "@/features/routing/draft/createRoutingStore";
+import { useRoutingStore } from "@/features/routing/routingStore";
 import { trackEvent } from "@/lib/analytics/track";
 import { type ApiRoute, apiService } from "@/lib/api";
 import { Logger } from "@/lib/logger";
 import { decompressAndParse, serializeAndCompress } from "@/lib/shareUtils";
 import { validateCoordinate } from "@/lib/utils/route-validation";
-import { useRoutingStore } from "@/stores/routingStore";
 
 import {
 	insertWaypointOnRoute as insertWaypointOnRouteDecision,

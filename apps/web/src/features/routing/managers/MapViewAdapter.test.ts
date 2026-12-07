@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "bun:test";
 
-import { useRoutingStore } from "@/stores/routingStore";
+import { useRoutingStore } from "@/features/routing/routingStore";
 
 vi.mock("@/lib/logger", () => ({
 	Logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },

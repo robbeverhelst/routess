@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
 
+import { useDraftMode, useSetMode } from "@/features/routing/routingStore";
 import { useUserRoutes } from "@/lib/api-queries";
 import { hasStoredUser } from "@/lib/auth-state";
 import { useT } from "@/lib/i18n";
-import { useDraftMode, useSetMode } from "@/stores/routingStore";
 import { useToastStore } from "@/stores/toastStore";
 
 // Validates the persisted RouteDraft.mode binding on app boot. If the editing

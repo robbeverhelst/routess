@@ -4,12 +4,12 @@ import { useCallback, useEffect } from "react";
 import { initializeSourcesAndLayers } from "@/features/routing/managers/MapLayerManager";
 import { readMapPalette } from "@/features/routing/managers/mapPalette";
 import { syncMapView } from "@/features/routing/managers/MapViewAdapter";
+import { useRoutingStore } from "@/features/routing/routingStore";
 import { onAppEvent } from "@/lib/app-events";
 import { Logger } from "@/lib/logger";
 import { getSolarPositionForTimeOfDay } from "@/lib/solar";
 import { useMapViewStore } from "@/stores/mapViewStore";
 import { type RedesignMapStyle, useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
-import { useRoutingStore } from "@/stores/routingStore";
 
 interface UseMapViewBindingsOptions {
 	map: MapboxMap | null;

@@ -14,8 +14,8 @@ vi.mock("@/features/routing/services/elevation", () => ({
 }));
 
 import { createRouteDraftEditor } from "@/features/routing/RouteDraftEditor";
+import { useRoutingStore } from "@/features/routing/routingStore";
 import type { CreateRouteRequest } from "@/lib/api";
-import { useRoutingStore } from "@/stores/routingStore";
 
 import { createMemoryBackend, type LocalRoute, type LocalRouteBackend } from "./localRouteDb";
 import { isDraftSavedLocally, setLocalRouteBackend, useLocalRoutesStore } from "./localRoutesStore";

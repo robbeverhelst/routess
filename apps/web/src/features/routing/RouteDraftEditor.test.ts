@@ -21,8 +21,8 @@ vi.mock("./services/elevation", () => ({
 	}),
 }));
 
+import { useRoutingStore } from "@/features/routing/routingStore";
 import { serializeAndCompress } from "@/lib/shareUtils";
-import { useRoutingStore } from "@/stores/routingStore";
 
 import { createRouteDraftEditor } from "./RouteDraftEditor";
 

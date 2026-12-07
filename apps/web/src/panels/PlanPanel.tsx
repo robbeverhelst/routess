@@ -6,15 +6,6 @@ import { startNavigation } from "@/features/navigation/startNavigation";
 import { applySavedRoute } from "@/features/routing/applySavedRoute";
 import { draftSaveFields, draftToCreateRequest } from "@/features/routing/draft/routeDraftSave";
 import { isDraftDirty } from "@/features/routing/draftDirty";
-import { useSurfaceBreakdown } from "@/features/routing/services/useSurfaceBreakdown";
-import { useViewport } from "@/hooks/useViewport";
-import { useSaveRoute, useUpdateRoute } from "@/lib/api-queries";
-import { emitAppEvent, onAppEvent } from "@/lib/app-events";
-import { useT } from "@/lib/i18n";
-import { usePlaceName } from "@/lib/reverseGeocode";
-import { formatDurationClockParts, formatPaceParts, formatSpeedParts, useUnits } from "@/lib/units";
-import { useModalsStore } from "@/stores/modalsStore";
-import { getSpeedForActivity, useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
 import {
 	useClearWaypoints,
 	useDraftActivity,
@@ -38,7 +29,16 @@ import {
 	useSetWaypoints,
 	useSetWaypointType,
 	useWaypoints,
-} from "@/stores/routingStore";
+} from "@/features/routing/routingStore";
+import { useSurfaceBreakdown } from "@/features/routing/services/useSurfaceBreakdown";
+import { useViewport } from "@/hooks/useViewport";
+import { useSaveRoute, useUpdateRoute } from "@/lib/api-queries";
+import { emitAppEvent, onAppEvent } from "@/lib/app-events";
+import { useT } from "@/lib/i18n";
+import { usePlaceName } from "@/lib/reverseGeocode";
+import { formatDurationClockParts, formatPaceParts, formatSpeedParts, useUnits } from "@/lib/units";
+import { useModalsStore } from "@/stores/modalsStore";
+import { getSpeedForActivity, useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
 import { useToastStore } from "@/stores/toastStore";
 import { type RedesignActivity, useUiStore } from "@/stores/uiStore";
 import { useWaypointHoverStore } from "@/stores/waypointHoverStore";

@@ -6,6 +6,17 @@ import MapWithRouting from "@/components/MapWithRouting";
 import { OgGrantBanner } from "@/features/billing/OgGrantBanner";
 import { useClaimLocalRoutes } from "@/features/localRoutes/claimLocalRoutes";
 import { ResumeNavBanner } from "@/features/navigation/ResumeNavBanner";
+import {
+	useCanRedo,
+	useCanUndo,
+	useElevationGain,
+	useHasRoute,
+	useIsMapLocked,
+	useRouteDistance,
+	useRouteDuration,
+	useSetIsMapLocked,
+	useWaypoints,
+} from "@/features/routing/routingStore";
 import { useRouteSurfaceSync } from "@/features/routing/services/useSurfaceBreakdown";
 import { useRouteDraftRehydration } from "@/features/routing/useRouteDraftRehydration";
 import { usePwaUpdateToast } from "@/hooks/usePwaUpdateToast";
@@ -22,17 +33,6 @@ import { useLibraryStore } from "@/stores/libraryStore";
 import { useModalsStore } from "@/stores/modalsStore";
 import { useNavigationStore } from "@/stores/navigationStore";
 import { useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
-import {
-	useCanRedo,
-	useCanUndo,
-	useElevationGain,
-	useHasRoute,
-	useIsMapLocked,
-	useRouteDistance,
-	useRouteDuration,
-	useSetIsMapLocked,
-	useWaypoints,
-} from "@/stores/routingStore";
 import { useToastStore } from "@/stores/toastStore";
 import { type RedesignContext, useUiStore } from "@/stores/uiStore";
 

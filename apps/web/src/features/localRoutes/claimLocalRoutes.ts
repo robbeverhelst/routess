@@ -4,12 +4,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { applySavedRoute } from "@/features/routing/applySavedRoute";
+import { useRoutingStore } from "@/features/routing/routingStore";
 import { trackEvent } from "@/lib/analytics/track";
 import { type ApiRoute, apiService, type CreateRouteRequest } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { Logger } from "@/lib/logger";
 import { queryKeys } from "@/lib/query-client";
-import { useRoutingStore } from "@/stores/routingStore";
 import { useToastStore } from "@/stores/toastStore";
 
 import { isDraftSavedLocally, useLocalRoutesStore } from "./localRoutesStore";
