@@ -4,37 +4,19 @@ import { decodePolyline6, encodePolyline6 } from "../utils";
 import { anchoredViaFraction, injectRequiredAnchors, snapViasToAnchors } from "./anchors";
 import { corridorSanity } from "./corridor";
 import { refinePlanForDistance } from "./fan";
+import type { RouteLeg, RoutingPort } from "./port";
 import { bikeNetworkFraction, scoreCandidate, surfaceMeters } from "./scoring";
 import { isLowQuality } from "./selection";
 import { repairSpurVias } from "./spur";
-import type { CandidateEdge, CandidatePlan, GenerationAnchor, RoutedCandidate, ScoredCandidate } from "./types";
+import type { CandidatePlan, GenerationAnchor, RoutedCandidate, ScoredCandidate } from "./types";
 
 // The per-candidate lifecycle (ADR-0029): route → refine for distance →
 // re-apply anchors → trace → score → repair spur vias → re-route and
 // re-score → keep the better one. Pure apart from the RoutingPort it drives;
 // the API's Adapter owns the engine protocol and the costing.
 
-/** One routed leg as the engine returns it. */
-export interface RouteLeg {
-	/** Polyline6-encoded leg shape. */
-	shape?: string;
-	lengthKm: number;
-	timeS: number;
-}
-
-/**
- * What the generation pipeline needs from a routing engine. One Adapter per
- * generation, bound to that generation's costing.
- */
-export interface RoutingPort {
-	/**
-	 * Route start → vias → end, with the vias passed `through` (no U-turn at
-	 * them). Resolves null when the engine finds no path.
-	 */
-	route(start: Coordinate, vias: Coordinate[], end: Coordinate): Promise<RouteLeg[] | null>;
-	/** The map-matched edges along a shape this engine produced. */
-	traceEdges(shape: string): Promise<CandidateEdge[]>;
-}
+/** The two port calls a candidate's lifecycle makes. */
+export type CandidateRoutingPort = Pick<RoutingPort, "route" | "traceEdges">;
 
 /**
  * The anchors stage state for one generation (ADR-0037). `pool` attracts
@@ -103,7 +85,11 @@ export interface LifecycleContext {
 	refineDistance: boolean;
 }
 
-async function routePlan(plan: CandidatePlan, port: RoutingPort, ctx: LifecycleContext): Promise<RoutedPath | null> {
+async function routePlan(
+	plan: CandidatePlan,
+	port: CandidateRoutingPort,
+	ctx: LifecycleContext,
+): Promise<RoutedPath | null> {
 	const legs = await port.route(ctx.start, plan.viaPoints, ctx.end ?? ctx.start);
 	return legs ? stitchLegs(legs) : null;
 }
@@ -111,7 +97,7 @@ async function routePlan(plan: CandidatePlan, port: RoutingPort, ctx: LifecycleC
 async function scoreRouted(
 	plan: CandidatePlan,
 	routed: RoutedPath,
-	port: RoutingPort,
+	port: CandidateRoutingPort,
 	ctx: LifecycleContext,
 ): Promise<TracedCandidate> {
 	const edges = await port.traceEdges(routed.shape);
@@ -150,7 +136,7 @@ async function scoreRouted(
  */
 export async function candidateLifecycle(
 	plan: CandidatePlan,
-	port: RoutingPort,
+	port: CandidateRoutingPort,
 	ctx: LifecycleContext,
 ): Promise<TracedCandidate | null> {
 	const { start, targetDistanceKm, anchors } = ctx;
