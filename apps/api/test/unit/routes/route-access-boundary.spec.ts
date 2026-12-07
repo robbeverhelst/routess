@@ -32,11 +32,6 @@ const NOT_A_READ_RULE: Record<string, { count: number; reason: string }> = {
 	},
 };
 
-// Copies the migration has not reached yet; each slice shrinks this list.
-const PENDING: Record<string, { count: number; reason: string }> = {
-	"collections/collections.service.ts": { count: 3, reason: "member filter and Collection visibility (slice 5)" },
-};
-
 async function literalCounts(): Promise<Map<string, number>> {
 	const counts = new Map<string, number>();
 	for await (const file of new Bun.Glob("**/*.ts").scan({ cwd: SRC })) {
@@ -51,7 +46,7 @@ async function literalCounts(): Promise<Map<string, number>> {
 describe("Route visibility rules live in RouteAccess", () => {
 	it("no module outside RouteAccess compares visibility against a literal", async () => {
 		const counts = await literalCounts();
-		const allowed = { ...NOT_A_READ_RULE, ...PENDING };
+		const allowed = NOT_A_READ_RULE;
 		const unexpected = [...counts].filter(([file, n]) => allowed[file]?.count !== n);
 		const stale = Object.entries(allowed).filter(([file, { count }]) => (counts.get(file) ?? 0) !== count);
 		// A stale entry means a copy was removed: lower or drop it here.
