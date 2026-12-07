@@ -14,6 +14,7 @@ import { User } from "../entities/user.entity";
 import type { ProfileSummaryDto } from "../profiles/dto/profile-response.dto";
 import { toProfileRouteDto } from "../profiles/profiles.service";
 import type { RouteResponseDto } from "../routes/dto/route-response.dto";
+import { RouteAccess } from "../routes/route-access";
 import { RouteWriter } from "../routes/route-writer";
 import { toRouteResponseDto } from "../routes/route.mapper";
 import type { FeedItemDto } from "./dto/feed-item.dto";
@@ -50,6 +51,7 @@ export class SocialService {
 		@Inject(APP_CONFIG)
 		private readonly config: AppConfig,
 		private readonly writer: RouteWriter,
+		private readonly routeAccess: RouteAccess,
 	) {}
 
 	private async findUserByHandle(handle: string): Promise<User> {
@@ -122,24 +124,20 @@ export class SocialService {
 	}
 
 	// RouteShare (CONTEXT.md, ADR 0027): only unlisted/public Routes are
-	// shareable. A private Route is rejected — for the owner with a coded 409
-	// so the client can offer "make it unlisted", for anyone else with a 404
-	// so existence doesn't leak.
+	// shareable, and only by someone who could read the Route by id
+	// (RouteAccess): the owner, or anyone for a public Route. A stranger's
+	// private or unlisted Route 404s, so existence doesn't leak and the share
+	// can't be used to learn an unlisted Route's token. The owner's own
+	// private Route gets a coded 409 so the client can offer "make it unlisted".
 	async createShare(
 		senderId: number,
 		routeId: number,
 		recipientHandle: string,
 		message?: string,
 	): Promise<RouteShareResponseDto> {
-		const route = await this.routeRepository.findOne({ id: routeId }, { populate: ["user"] });
-		if (!route) {
-			throw new NotFoundException(`Route with ID ${routeId} not found`);
-		}
-		const isOwner = route.user.id === senderId;
-		if (route.visibility === "private") {
-			if (!isOwner) {
-				throw new NotFoundException(`Route with ID ${routeId} not found`);
-			}
+		const route = await this.routeAccess.readable({ id: senderId }, { id: routeId });
+		// Shareable means a stranger has a link to follow; a private Route has none.
+		if (!publicRouteLink(route)) {
 			throw new DomainException(409, "CONFLICT", "This route is private. Make it unlisted to share it.", {
 				reason: "route_private",
 			});
