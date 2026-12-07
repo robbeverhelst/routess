@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
 
 import type { Coordinate } from "../types";
-import { encodePolyline6 } from "../utils";
-import { bearingsForHeading, destinationPoint } from "./fan";
+import { decodePolyline6, encodePolyline6 } from "../utils";
+import { haversineDistance } from "../utils/geospatial";
+import { bearingsForHeading, destinationPoint, planCandidate } from "./fan";
 import { INACTIVE_ANCHORS } from "./lifecycle";
 import { type GenerationInput, ROUTING_BUSY_POLICY, runGeneration } from "./pipeline";
 import { type RouteLeg, RoutingBusy, type RoutingPort } from "./port";
@@ -32,7 +33,7 @@ class FakeRoutingPort implements RoutingPort {
 	calls: string[] = [];
 	locateHandler: (points: SnapLocatePoint[], n: number) => ({ edges: SnapEdge[] } | undefined)[] = (points) =>
 		points.map((p) => ({ edges: [{ coordinate: [p.lon, p.lat], distanceM: 5, reach: 50, use: "road" }] }));
-	routeHandler: (start: Coordinate, vias: Coordinate[], n: number) => RouteLeg[] | null = (start) => [
+	routeHandler: (start: Coordinate, vias: Coordinate[], n: number, end: Coordinate) => RouteLeg[] | null = (start) => [
 		circleLeg(start, 30),
 	];
 	traceHandler: (n: number) => CandidateEdge[] = (n) =>
@@ -55,9 +56,9 @@ class FakeRoutingPort implements RoutingPort {
 		const n = this.count("locate");
 		return Promise.resolve().then(() => this.locateHandler(points, n));
 	}
-	route(start: Coordinate, vias: Coordinate[]) {
+	route(start: Coordinate, vias: Coordinate[], end: Coordinate) {
 		const n = this.count("route");
-		return Promise.resolve().then(() => this.routeHandler(start, vias, n));
+		return Promise.resolve().then(() => this.routeHandler(start, vias, n, end));
 	}
 	traceEdges() {
 		const n = this.count("trace");
@@ -236,5 +237,170 @@ describe("runGeneration", () => {
 		};
 		await runGeneration(LOOP, INACTIVE_ANCHORS, port, { concurrency: 2 });
 		expect(peak).toBe(2);
+	});
+
+	it("dedupes identical loops down to one candidate", async () => {
+		const port = new FakeRoutingPort();
+		port.traceHandler = () => new FakeRoutingPort().traceHandler(1);
+		const outcome = await runGeneration(LOOP, INACTIVE_ANCHORS, port);
+		expect(outcome.candidates).toHaveLength(1);
+	});
+
+	it("keeps the refined plan when the first route misses the target badly", async () => {
+		const port = new FakeRoutingPort();
+		// The planned ring routes at double the target; the refined ring,
+		// rescaled to half the size, routes on target.
+		const ringKm = (vias: Coordinate[]) => Math.max(...vias.map((v) => haversineDistance(GHENT, v)));
+		const plannedKm = ringKm(planCandidate(GHENT, 0, 30).viaPoints);
+		port.routeHandler = (start, vias) => [circleLeg(start, ringKm(vias) > 0.75 * plannedKm ? 60 : 30)];
+		const outcome = await runGeneration(LOOP, INACTIVE_ANCHORS, port);
+		expect(port.calls.filter((c) => c === "route")).toHaveLength(16);
+		expect(outcome.candidates[0]?.distanceKm).toBe(30);
+	});
+
+	it("drops every plan whose vias are off-network and fails with no_candidates_routable", async () => {
+		const port = new FakeRoutingPort();
+		port.locateHandler = (points) =>
+			points.map((p, i) => ({ edges: i === 0 ? [{ coordinate: [p.lon, p.lat], distanceM: 5, reach: 50 }] : [] }));
+		const outcome = await runGeneration(LOOP, INACTIVE_ANCHORS, port);
+		expect(outcome.failure).toEqual({ code: "no_candidates_routable" });
+		expect(port.calls).not.toContain("route");
+	});
+
+	it("fails with no_candidates_routable after one isochrone when nothing routes anywhere", async () => {
+		const port = new FakeRoutingPort();
+		port.routeHandler = () => null;
+		const outcome = await runGeneration(LOOP, INACTIVE_ANCHORS, port);
+		expect(outcome.failure).toEqual({ code: "no_candidates_routable" });
+		expect(port.calls.filter((c) => c === "isochrone")).toHaveLength(1);
+		expect(port.calls).not.toContain("trace");
+	});
+
+	describe("surface wave", () => {
+		const UNPAVED: GenerationInput = { ...LOOP, surfacePreference: "unpaved" };
+
+		it("probes adjacent bearings with a second locate when a strict preference is poorly met", async () => {
+			const port = new FakeRoutingPort();
+			const outcome = await runGeneration(UNPAVED, INACTIVE_ANCHORS, port);
+			expect(outcome.failure).toBeNull();
+			expect(outcome.tactics).toEqual(["fan", "surface-wave"]);
+			expect(port.calls.filter((c) => c === "locate")).toHaveLength(2);
+		});
+
+		it("is skipped when the preference is already well met", async () => {
+			const port = new FakeRoutingPort();
+			port.traceHandler = (n) => new FakeRoutingPort().traceHandler(n).map((e) => ({ ...e, surface: "gravel" }));
+			const outcome = await runGeneration(UNPAVED, INACTIVE_ANCHORS, port);
+			expect(outcome.tactics).toEqual(["fan"]);
+			expect(port.calls.filter((c) => c === "locate")).toHaveLength(1);
+		});
+
+		it("never runs for the mixed preference", async () => {
+			const port = new FakeRoutingPort();
+			await runGeneration(LOOP, INACTIVE_ANCHORS, port);
+			expect(port.calls.filter((c) => c === "locate")).toHaveLength(1);
+		});
+
+		// Traces cross a contiguous gravel run ~4.5km east of the start (edges
+		// 8-11 of a straight line of 0.5km edges); the anchored wave routes a
+		// candidate through that run's middle.
+		const shapePoints: Coordinate[] = Array.from({ length: 25 }, (_, i) => destinationPoint(GHENT, 90, i * 0.5));
+		const gravelRunTrace = (n: number): CandidateEdge[] =>
+			Array.from({ length: 24 }, (_, i) => ({
+				wayId: n * 1000 + i,
+				surface: i >= 8 && i <= 11 ? "gravel" : "paved",
+				lengthKm: 30 / 24,
+				beginHeadingDeg: (i * 15) % 360,
+				endHeadingDeg: (i * 15 + 10) % 360,
+				midpoint: shapePoints[i],
+			}));
+		const isRunMidpoint = (vias: Coordinate[]) =>
+			vias.length === 1 && haversineDistance(vias[0], shapePoints[9]) < 0.01;
+
+		it("routes a surface-anchored candidate from traced gravel runs, without a second locate", async () => {
+			const port = new FakeRoutingPort();
+			const routed: Coordinate[][] = [];
+			port.traceHandler = gravelRunTrace;
+			const original = port.routeHandler;
+			port.routeHandler = (start, vias, n, end) => {
+				routed.push(vias);
+				return original(start, vias, n, end);
+			};
+			const outcome = await runGeneration(UNPAVED, INACTIVE_ANCHORS, port);
+			expect(outcome.failure).toBeNull();
+			expect(port.calls.filter((c) => c === "locate")).toHaveLength(1);
+			expect(routed.some(isRunMidpoint)).toBe(true);
+		});
+
+		it("keeps the fan's candidates when a busy engine sheds the anchored candidate", async () => {
+			const port = new FakeRoutingPort();
+			let anchoredCalls = 0;
+			port.traceHandler = gravelRunTrace;
+			port.routeHandler = (start, vias) => {
+				if (isRunMidpoint(vias)) {
+					anchoredCalls++;
+					return busy();
+				}
+				return [circleLeg(start, 30)];
+			};
+			const outcome = await runGeneration(UNPAVED, INACTIVE_ANCHORS, port);
+			expect(anchoredCalls).toBeGreaterThan(0);
+			expect(outcome.failure).toBeNull();
+			expect(outcome.candidates.length).toBeGreaterThan(0);
+		});
+	});
+
+	describe("a-to-b", () => {
+		const END = destinationPoint(GHENT, 90, 15);
+		const ATOB: GenerationInput = { ...LOOP, end: END, targetDistanceKm: 35 };
+
+		// Route start → vias → end as straight legs at road circuity 1.3,
+		// densified so downstream geometry checks have enough points.
+		const corridorPort = () => {
+			const port = new FakeRoutingPort();
+			port.routeHandler = (start, vias, _n, end) => {
+				const points = [start, ...vias, end];
+				const geometry: Coordinate[] = [];
+				let crowKm = 0;
+				for (let i = 0; i < points.length - 1; i++) {
+					crowKm += haversineDistance(points[i], points[i + 1]);
+					for (let step = 0; step < 5; step++) {
+						geometry.push([
+							points[i][0] + ((points[i + 1][0] - points[i][0]) * step) / 5,
+							points[i][1] + ((points[i + 1][1] - points[i][1]) * step) / 5,
+						]);
+					}
+				}
+				geometry.push(points[points.length - 1]);
+				const lengthKm = crowKm * 1.3;
+				return [{ shape: encodePolyline6(geometry), lengthKm, timeS: lengthKm * 180 }];
+			};
+			port.traceHandler = (n) => new FakeRoutingPort().traceHandler(n).map((e) => ({ ...e, lengthKm: 35 / 24 }));
+			return port;
+		};
+
+		it("routes to the end and stretches the corridor to within ±10% of the target", async () => {
+			const port = corridorPort();
+			const outcome = await runGeneration(ATOB, INACTIVE_ANCHORS, port);
+			expect(outcome.failure).toBeNull();
+			const best = outcome.candidates[0];
+			expect(Math.abs(best.distanceKm - 35) / 35).toBeLessThanOrEqual(0.1);
+			expect(decodePolyline6(best.shape).at(-1)?.[0]).toBeCloseTo(END[0], 5);
+		});
+
+		it("offers detours, not only the direct baseline", async () => {
+			const outcome = await runGeneration(ATOB, INACTIVE_ANCHORS, corridorPort());
+			expect(Math.max(...outcome.candidates.map((c) => c.plan.viaPoints.length))).toBeGreaterThanOrEqual(1);
+		});
+
+		it("fails with end_not_routable when the end has no edges", async () => {
+			const port = corridorPort();
+			port.locateHandler = (points) =>
+				points.map((p, i) =>
+					i === 1 ? { edges: [] } : { edges: [{ coordinate: [p.lon, p.lat], distanceM: 5, reach: 50 }] },
+				);
+			const outcome = await runGeneration(ATOB, INACTIVE_ANCHORS, port);
+			expect(outcome.failure).toEqual({ code: "end_not_routable" });
+		});
 	});
 });
