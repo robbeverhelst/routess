@@ -4,11 +4,12 @@ import { notFound } from "next/navigation";
 import Script from "next/script";
 
 import { getDict } from "@/lib/content";
-import { APP_HOST, HTML_LANG, type Locale } from "@/lib/i18n";
+import { APP_HOST, type Locale } from "@/lib/i18n";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { getLocale } from "@/lib/locale";
-import { localeBase, localeContext } from "@/lib/locale-context";
+import { localeBase } from "@/lib/locale-context";
 import { fetchPublicProfile, type PublicProfile } from "@/lib/profile-api";
+import { localizedPage, samePath } from "@/lib/seo";
 
 import { Footer } from "../../components/Footer";
 import { Nav } from "../../components/Nav";
@@ -28,29 +29,17 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 	const { handle } = await params;
 	const profile = await fetchPublicProfile(handle);
 	if (!profile) return {};
-	const { locale, sister, selfBase, sisterBase } = await localeContext();
-	const dict = getDict(locale);
-	const path = `/u/${profile.handle}`;
-	const url = `${selfBase}${path}`;
-	const description = summary(dict.profilePage.summaryTemplate, profile);
-	const title = `${profile.name} (@${profile.handle})`;
-	return {
-		title,
-		description,
+	const locale = await getLocale();
+	return localizedPage(locale, {
+		pathByLocale: samePath(`/u/${profile.handle}`),
+		title: `${profile.name} (@${profile.handle})`,
+		description: summary(getDict(locale).profilePage.summaryTemplate, profile),
 		// Thin-content rule (CONTEXT.md "Indexable"): profiles below the gate
 		// render but never get indexed.
-		...(profile.isIndexable ? {} : { robots: { index: false, follow: false } }),
-		alternates: {
-			canonical: url,
-			languages: {
-				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sister]]: `${sisterBase}${path}`,
-				"x-default": `https://routess.com${path}`,
-			},
-		},
-		openGraph: { type: "profile", url, siteName: "routess", title, description },
-		twitter: { card: "summary", title, description },
-	};
+		indexable: profile.isIndexable,
+		type: "profile",
+		twitterCard: "summary",
+	});
 }
 
 function jsonLd(profile: PublicProfile, locale: Locale) {
