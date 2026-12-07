@@ -1,3 +1,4 @@
+import type { Feature } from "./features";
 import type { DomainErrorPayload } from "./index";
 
 // The Pro gates (ADR 0039). The API answers a gated call with 403 FORBIDDEN
@@ -10,7 +11,7 @@ export const PRO_GATED_FEATURES = [
 	"collections",
 	"personal_access_tokens",
 	"unlimited_saved_routes",
-] as const;
+] as const satisfies readonly Feature[];
 export type ProGatedFeature = (typeof PRO_GATED_FEATURES)[number];
 
 // How many Routes a free User may save. Users already past it keep every
