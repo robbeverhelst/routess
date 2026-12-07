@@ -38,4 +38,13 @@ describe("landing API access boundary", () => {
 		const fetchers = (await sources()).filter(({ source }) => /\bfetch\(/.test(source)).map(({ file }) => file);
 		expect(fetchers.sort()).toEqual(Object.keys(NON_API_FETCHES).sort());
 	});
+
+	// The activity union is core's RouteActivity; a re-typed literal drifts
+	// silently when core adds an activity.
+	it("response types use core's RouteActivity instead of re-typing it", async () => {
+		const offenders = (await sources())
+			.filter(({ source }) => /"run"\s*\|\s*"cycle"|"cycle"\s*\|\s*"walk"/.test(source))
+			.map(({ file }) => file);
+		expect(offenders).toEqual([]);
+	});
 });
