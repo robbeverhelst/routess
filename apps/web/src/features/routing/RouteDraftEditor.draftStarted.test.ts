@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "bun:test";
 
 import type { Coordinate } from "@routess/core";
-import { emptyHistory, type Waypoint } from "@routess/core";
+import { type Waypoint } from "@routess/core";
 import type { Map as MapboxMap } from "mapbox-gl";
+
+import { emptyHistory } from "@/features/routing/draft/history";
 
 const sampleAndComputeMock = vi.fn(async () => ({ gainMeters: 0, lossMeters: 0, profile: [] }));
 const fetchMock = vi.fn();

@@ -1,12 +1,15 @@
 import { describe, expect, it } from "bun:test";
 
-import type { Coordinate } from "../types";
-import { draftSaveFields, draftToCreateRequest, type RouteDraftSaveState, routeOriginFields } from "./route-draft-save";
+import type { Coordinate, RoutingPreferences } from "@routess/core";
+
+import { draftSaveFields, draftToCreateRequest, type RouteDraftSaveState, routeOriginFields } from "./routeDraftSave";
 
 const PATH: Coordinate[] = [
 	[3.7, 51.05],
 	[3.75, 51.07],
 ];
+
+const PREFERENCES: RoutingPreferences = { surfacePreference: "mixed", avoidFerries: true, avoidHighways: false };
 
 const DRAFT: RouteDraftSaveState = {
 	waypoints: [
@@ -17,7 +20,7 @@ const DRAFT: RouteDraftSaveState = {
 	distanceMeters: 4200,
 	durationSeconds: 900,
 	elevationGain: 12.6,
-	routingPreferences: { surfacePreference: "mixed", avoidFerries: true, avoidHighways: false },
+	routingPreferences: PREFERENCES,
 	creationSource: "manual",
 	forkedFromExternalRouteId: null,
 	provenance: null,
@@ -31,7 +34,7 @@ describe("draftToCreateRequest", () => {
 			distance: 4200,
 			duration: 900,
 			elevationGain: 13,
-			routingPreferences: DRAFT.routingPreferences,
+			routingPreferences: PREFERENCES,
 		});
 	});
 

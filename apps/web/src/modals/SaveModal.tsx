@@ -1,4 +1,4 @@
-import { draftToCreateRequest, type RouteVisibility } from "@routess/core";
+import { type RouteVisibility } from "@routess/core";
 import { useEffect, useMemo, useState } from "react";
 
 import { ProLock, useProGates, useProGateToast } from "@/features/billing/proGates";
@@ -6,6 +6,7 @@ import { useBoundLocalRoute } from "@/features/localRoutes/localRoutesStore";
 import { useAtLocalRouteLimit } from "@/features/localRoutes/useLocalRouteLimit";
 import { useSaveLocalRoute } from "@/features/localRoutes/useSaveLocalRoute";
 import { applySavedRoute } from "@/features/routing/applySavedRoute";
+import { draftToCreateRequest } from "@/features/routing/draft/routeDraftSave";
 import { useIsAuthenticated } from "@/hooks/useAuthState";
 import type { CreateRouteRequest } from "@/lib/api";
 import { useSaveRoute } from "@/lib/api-queries";

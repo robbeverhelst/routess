@@ -13,10 +13,6 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
-		"./stores": {
-			"types": "./dist/stores/index.d.ts",
-			"default": "./dist/stores/index.js"
-		},
 		"./types": {
 			"types": "./dist/types/index.d.ts",
 			"default": "./dist/types/index.js"
@@ -32,9 +28,6 @@
 		"clean": "rm -rf dist tsconfig.tsbuildinfo",
 		"check-types": "tsc --noEmit",
 		"test": "bun test"
-	},
-	"dependencies": {
-		"zustand": "^5.0.2"
 	},
 	"devDependencies": {
 		"@types/node": "^26.0.0",
