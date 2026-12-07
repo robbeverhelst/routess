@@ -7,3 +7,4 @@ export * from "./seeding";
 export * from "./social";
 export * from "./types";
 export * from "./utils";
+export * from "./wire";
