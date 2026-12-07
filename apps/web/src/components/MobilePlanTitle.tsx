@@ -1,5 +1,5 @@
+import { useRouteDistance, useRouteDuration } from "@/features/routing/routingStore";
 import { useT } from "@/lib/i18n";
-import { useRouteDistance, useRouteDuration } from "@/stores/routingStore";
 
 import { RDS_COLORS } from "./primitives";
 

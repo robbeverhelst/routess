@@ -2,6 +2,15 @@ import { formatDuration, publicRouteLink } from "@routess/core";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import {
+	useElevationGain,
+	useIsMapLocked,
+	useRouteDistance,
+	useRouteDuration,
+	useRoutePath,
+	useRoutingStore,
+	useWaypoints,
+} from "@/features/routing/routingStore";
 import { trackEvent } from "@/lib/analytics/track";
 import { useRoute } from "@/lib/api-queries";
 import { emitAppEvent } from "@/lib/app-events";
@@ -15,15 +24,6 @@ import { useMapViewStore } from "@/stores/mapViewStore";
 import { useModalsStore } from "@/stores/modalsStore";
 import { useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
 import { useRouteSurfaceStore } from "@/stores/routeSurfaceStore";
-import {
-	useElevationGain,
-	useIsMapLocked,
-	useRouteDistance,
-	useRouteDuration,
-	useRoutePath,
-	useRoutingStore,
-	useWaypoints,
-} from "@/stores/routingStore";
 import { useToastStore } from "@/stores/toastStore";
 import { useUiStore } from "@/stores/uiStore";
 

@@ -19,7 +19,7 @@ vi.mock("./valhallaClient", () => ({
 	computeRoute: computeRouteMock,
 }));
 
-import { useRoutingStore } from "@/stores/routingStore";
+import { useRoutingStore } from "@/features/routing/routingStore";
 
 import { capturePreEditState, getRoute, patchRoute } from "./RouteCalculationService";
 

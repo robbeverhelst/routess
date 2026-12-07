@@ -15,7 +15,7 @@ vi.mock("./services/elevation", () => ({
 }));
 vi.mock("@/lib/analytics/track", () => ({ trackEvent: trackEventMock }));
 
-import { useRoutingStore } from "@/stores/routingStore";
+import { useRoutingStore } from "@/features/routing/routingStore";
 
 import { createRouteDraftEditor } from "./RouteDraftEditor";
 

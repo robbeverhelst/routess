@@ -19,7 +19,7 @@ import type {
 } from "@routess/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useRoutingStore } from "@/stores/routingStore";
+import { useRoutingStore } from "@/features/routing/routingStore";
 
 import { resetAnonymousId } from "./analytics/anonymous-id";
 import type { CreationSource } from "./analytics/events";

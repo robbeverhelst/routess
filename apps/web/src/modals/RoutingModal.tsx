@@ -6,11 +6,15 @@ import {
 } from "@routess/core";
 import { useEffect, useState } from "react";
 
+import {
+	useDraftActivity,
+	useDraftRoutingPreferences,
+	useSetRoutingPreferences,
+} from "@/features/routing/routingStore";
 import { emitAppEvent } from "@/lib/app-events";
 import { useT } from "@/lib/i18n";
 import { useModalsStore } from "@/stores/modalsStore";
 import { useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
-import { useDraftActivity, useDraftRoutingPreferences, useSetRoutingPreferences } from "@/stores/routingStore";
 import { useToastStore } from "@/stores/toastStore";
 import { useUiStore } from "@/stores/uiStore";
 

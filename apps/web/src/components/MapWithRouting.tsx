@@ -18,6 +18,7 @@ import { confirmDiscardIfDirty } from "@/features/routing/confirmDiscardIfDirty"
 import type { PopupInfo as MapPopupInfo } from "@/features/routing/managers/MapInteractionManager";
 import type { RouteDraftEditor } from "@/features/routing/RouteDraftEditor";
 import { RouteDraftEditorProvider } from "@/features/routing/RouteDraftEditorProvider";
+import { useRoutingStore } from "@/features/routing/routingStore";
 import { getCurrentRoutePath } from "@/features/routing/services/RouteCalculationService";
 import { zoomToRoute } from "@/features/routing/utils/RoutingUtils";
 import { type AppEventMap, onAppEvent } from "@/lib/app-events";
@@ -28,7 +29,6 @@ import { getRuntimeConfig } from "@/lib/runtime-config";
 import { GenerationOverlay } from "@/overlays/GenerationOverlay";
 import { useLoopPreferencesStore } from "@/stores/loopPreferencesStore";
 import { useModalsStore } from "@/stores/modalsStore";
-import { useRoutingStore } from "@/stores/routingStore";
 import { useToastStore } from "@/stores/toastStore";
 
 const MAPBOX_TOKEN = getRuntimeConfig("VITE_MAPBOX_ACCESS_TOKEN") ?? "";

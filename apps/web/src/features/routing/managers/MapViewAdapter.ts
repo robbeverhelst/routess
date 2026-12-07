@@ -3,10 +3,10 @@ import { haversineDistance } from "@routess/core";
 import type * as GeoJSON from "geojson";
 import type { Map as MapboxMap } from "mapbox-gl";
 
+import { useRoutingStore } from "@/features/routing/routingStore";
 import { Logger } from "@/lib/logger";
 import { useRouteScrubStore } from "@/stores/routeScrubStore";
 import { useRouteSurfaceStore } from "@/stores/routeSurfaceStore";
-import { useRoutingStore } from "@/stores/routingStore";
 import { useWaypointHoverStore } from "@/stores/waypointHoverStore";
 
 import {

@@ -22,7 +22,7 @@ vi.mock("@/features/routing/services/elevation", () => ({
 }));
 
 import { createRouteDraftEditor } from "@/features/routing/RouteDraftEditor";
-import { useRoutingStore } from "@/stores/routingStore";
+import { useRoutingStore } from "@/features/routing/routingStore";
 
 import { SaveModal } from "../SaveModal";
 

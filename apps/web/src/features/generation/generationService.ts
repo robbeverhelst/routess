@@ -12,6 +12,7 @@ import {
 } from "@routess/core";
 
 import { isFeatureLocked } from "@/features/billing/featureLocks";
+import { useRoutingStore } from "@/features/routing/routingStore";
 import { trackEvent } from "@/lib/analytics/track";
 import { Logger } from "@/lib/logger";
 import { getRuntimeConfig } from "@/lib/runtime-config";
@@ -22,7 +23,6 @@ import {
 } from "@/stores/generationStore";
 import { useLoopPreferencesStore } from "@/stores/loopPreferencesStore";
 import { useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
-import { useRoutingStore } from "@/stores/routingStore";
 import { useUiStore } from "@/stores/uiStore";
 
 import { computeElevationForCandidate } from "./candidateElevation";
