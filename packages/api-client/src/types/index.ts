@@ -1,4 +1,5 @@
 import type {
+	Feature,
 	Logger,
 	Provenance,
 	RouteActivity,
@@ -436,14 +437,7 @@ export interface ApiPersonalAccessTokenWithSecret extends ApiPersonalAccessToken
 // BILLING_ENABLED off (self-host); nothing else is sent then.
 export type ApiUserPlan = "free" | "pro";
 export type ApiBillingOffer = "pro_year_pass";
-export type ApiFeature =
-	| "route_generation"
-	| "node_network_generation"
-	| "unlimited_saved_routes"
-	| "collections"
-	| "gpx_export"
-	| "navigation"
-	| "personal_access_tokens";
+export type ApiFeature = Feature;
 
 export interface ApiBillingStatus {
 	enabled: boolean;
