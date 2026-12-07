@@ -30,17 +30,18 @@ export interface OwnerRouteStats {
 
 // Both scopes aggregate in SQL so a caller never hydrates every Route (with
 // waypoints and geometry) to count them, and the totals stay correct beyond any
-// listing window. The two distance sums differ by history, not by domain rule:
-// `distance` is float4; the library sums it through text (the same
-// shortest-form values the driver hands back, accumulated in float8), the
-// Profile sums the float4 values directly. They stay apart until someone
-// decides which one is right; merging them silently would move Profile totals.
+// listing window. `distance` is float4; both scopes sum it through text, so
+// the sum adds the same shortest-form values the driver hands back and
+// accumulates in float8. A float4 sum loses metres once a total passes 2^24
+// (about 16,777 km) and drifts before that.
+const DISTANCE_SUM_SQL = `coalesce(sum("distance"::text::float8), 0)`;
+
 const OWNER_STATS_SQL: Record<OwnerStatsScope, string> = {
-	library: `select count(*)::int as count, coalesce(sum("distance"::text::float8), 0) as distance, 0 as elevation
+	library: `select count(*)::int as count, ${DISTANCE_SUM_SQL} as distance, 0 as elevation
 		from "route"
 		where "user_id" = ? and "deleted_at" is null`,
 	public: `select count(*)::int as count,
-		coalesce(sum("distance"), 0)::float as distance,
+		${DISTANCE_SUM_SQL} as distance,
 		coalesce(sum("elevation_gain"), 0)::float as elevation
 		from "route"
 		where "user_id" = ? and ${PUBLIC_ROUTE_SQL} and "deleted_at" is null`,
