@@ -362,10 +362,52 @@ describe("ValhallaEngine.locate", () => {
 		]);
 		expect(captured[0].body.verbose).toBe(true);
 		expect(located).toEqual([
-			{ edges: [{ coordinate: [2.1, 1.1], distanceM: 12, reach: 8, use: "road", surface: "paved" }] },
+			{ edges: [{ coordinate: [2.1, 1.1], distanceM: 12, reach: 8, serviceWay: false, surface: "paved" }] },
 			{ edges: [] },
 			{ edges: [] },
 		]);
+	});
+
+	it("classifies located edges here: service ways flagged, surfaces bucketed, no Valhalla labels out", async () => {
+		const edge = (use: string | undefined, surface: string | undefined) => ({
+			correlated_lat: 1,
+			correlated_lon: 2,
+			edge: { classification: { use, surface } },
+		});
+		stubFetch(() =>
+			json([
+				{
+					edges: [
+						edge("driveway", "paved_rough"),
+						edge("parking_aisle", undefined),
+						edge("parking", "paved"),
+						edge("alley", "paved"),
+						edge("emergency_access", "paved"),
+						edge("drive_through", "paved"),
+						edge("track", "gravel"),
+						edge("road", "compacted"),
+						edge(undefined, "some_new_label"),
+					],
+				},
+			]),
+		);
+
+		const [point] = await makeEngine().locate([{ lat: 1, lon: 2 }], BIKE);
+
+		expect(point.edges.map((e) => e.serviceWay)).toEqual([true, true, true, true, true, true, false, false, false]);
+		expect(point.edges.map((e) => e.surface)).toEqual([
+			"paved",
+			undefined,
+			"paved",
+			"paved",
+			"paved",
+			"paved",
+			"unpaved",
+			"compacted",
+			"unpaved",
+		]);
+		expect(point.edges[1]).not.toHaveProperty("surface");
+		for (const e of point.edges) expect(e).not.toHaveProperty("use");
 	});
 });
 
