@@ -19,7 +19,7 @@ const road = (coordinate: Coordinate, extra: Partial<SnapEdge> = {}): SnapEdge =
 	coordinate,
 	distanceM: 5,
 	reach: 50,
-	use: "road",
+	serviceWay: false,
 	...extra,
 });
 
@@ -30,7 +30,7 @@ describe("pickViaEdge", () => {
 	});
 
 	it("skips a nearer driveway for the nearest real road", () => {
-		const driveway = road([1, 1], { use: "driveway", distanceM: 3 });
+		const driveway = road([1, 1], { serviceWay: true, distanceM: 3 });
 		const street = road([2, 2], { distanceM: 20 });
 		expect(pickViaEdge([driveway, street], "mixed")).toBe(street);
 	});
@@ -42,16 +42,22 @@ describe("pickViaEdge", () => {
 	});
 
 	it("falls back to the nearest edge when every edge is a bad one", () => {
-		const driveway = road([1, 1], { use: "driveway", distanceM: 3 });
-		const parking = road([2, 2], { use: "parking_aisle", distanceM: 8 });
+		const driveway = road([1, 1], { serviceWay: true, distanceM: 3 });
+		const parking = road([2, 2], { serviceWay: true, distanceM: 8 });
 		expect(pickViaEdge([parking, driveway], "mixed")).toBe(driveway);
 	});
 
 	it("nudges onto a farther edge on the preferred surface", () => {
 		const tarmac = road([1, 1], { surface: "paved", distanceM: 5 });
-		const gravel = road([2, 2], { surface: "gravel", distanceM: 120 });
+		const gravel = road([2, 2], { surface: "unpaved", distanceM: 120 });
 		expect(pickViaEdge([tarmac, gravel], "unpaved")).toBe(gravel);
 		expect(pickViaEdge([tarmac, gravel], "mixed")).toBe(tarmac);
+	});
+
+	it("never nudges onto an edge whose surface the engine did not report", () => {
+		const tarmac = road([1, 1], { surface: "paved", distanceM: 5 });
+		const unknown = road([2, 2], { distanceM: 20 });
+		expect(pickViaEdge([tarmac, unknown], "unpaved")).toBe(tarmac);
 	});
 
 	it("keeps the nearest edge when nothing in range matches the preference", () => {
@@ -129,7 +135,7 @@ describe("snapPlans", () => {
 
 	it("never surface-nudges the start", () => {
 		const tarmac = road(GHENT, { surface: "paved", distanceM: 5 });
-		const gravel = road(near(GHENT, 0.3), { surface: "gravel", distanceM: 300 });
+		const gravel = road(near(GHENT, 0.3), { surface: "unpaved", distanceM: 300 });
 		const result = snapPlans([], [{ edges: [gravel, tarmac] }], { ...policy, surfacePreference: "unpaved" });
 		expect(result).toEqual({ plans: [] });
 	});
@@ -152,7 +158,7 @@ describe("snapPlans", () => {
 	});
 
 	it("drops a via whose only nearby edge is a far driveway, and keeps it when a real road is in range", () => {
-		const farDriveway = road(destinationPoint(viaA, 0, 50), { use: "driveway", distanceM: 3 });
+		const farDriveway = road(destinationPoint(viaA, 0, 50), { serviceWay: true, distanceM: 3 });
 		const onlyDriveway = [{ edges: [road(GHENT)] }, { edges: [farDriveway] }, { edges: [road(viaB)] }];
 		expect(snapPlans([plan], onlyDriveway, policy)).toEqual({ plans: [] });
 

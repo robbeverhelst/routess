@@ -12,6 +12,7 @@ import {
 	type EngineLocation,
 	type EngineRoute,
 	type LatLon,
+	type LocatedEdge,
 	type LocatedPoint,
 	type LocatePoint,
 	RoutingEngine,
@@ -113,6 +114,28 @@ interface ValhallaIsochroneResponse {
 	}[];
 }
 
+// Valhalla edge uses a generation via must not snap onto when anything better
+// is in range: each is a guaranteed detour in and back out.
+const VALHALLA_SERVICE_USES: ReadonlySet<string> = new Set([
+	"driveway",
+	"parking_aisle",
+	"parking",
+	"alley",
+	"emergency_access",
+	"drive_through",
+]);
+
+// Valhalla's locate labels end here: a located edge carries whether it is a
+// service way and its SurfaceBucket (unset when Valhalla reported none, so
+// the snap stage never nudges onto an edge of unknown surface).
+function classifyLocatedEdge(
+	classification: { use?: string; surface?: string } | undefined,
+): Pick<LocatedEdge, "serviceWay" | "surface"> {
+	const surface = classification?.surface;
+	const serviceWay = VALHALLA_SERVICE_USES.has(classification?.use ?? "");
+	return surface === undefined ? { serviceWay } : { serviceWay, surface: bucketFromValhallaSurface(surface) };
+}
+
 // Valhalla road classes that carry enough motor traffic to count against
 // Quietness. Every other class (tertiary, residential, service, …) is quiet.
 const VALHALLA_ROAD_CLASS_TRAFFIC: Record<string, TrafficClass> = {
@@ -167,8 +190,7 @@ export class ValhallaEngine extends RoutingEngine {
 								coordinate: [e.correlated_lon, e.correlated_lat] as Coordinate,
 								distanceM: e.distance,
 								reach: Math.min(e.outbound_reach ?? 0, e.inbound_reach ?? 0),
-								use: e.edge?.classification?.use,
-								surface: e.edge?.classification?.surface,
+								...classifyLocatedEdge(e.edge?.classification),
 							},
 						]
 					: [],

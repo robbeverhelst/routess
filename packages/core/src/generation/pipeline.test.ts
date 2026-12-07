@@ -32,7 +32,7 @@ function circleLeg(center: Coordinate, lengthKm: number): RouteLeg {
 class FakeRoutingPort implements RoutingPort {
 	calls: string[] = [];
 	locateHandler: (points: SnapLocatePoint[], n: number) => ({ edges: SnapEdge[] } | undefined)[] = (points) =>
-		points.map((p) => ({ edges: [{ coordinate: [p.lon, p.lat], distanceM: 5, reach: 50, use: "road" }] }));
+		points.map((p) => ({ edges: [{ coordinate: [p.lon, p.lat], distanceM: 5, reach: 50, serviceWay: false }] }));
 	routeHandler: (start: Coordinate, vias: Coordinate[], n: number, end: Coordinate) => RouteLeg[] | null = (start) => [
 		circleLeg(start, 30),
 	];

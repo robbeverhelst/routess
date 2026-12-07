@@ -28,14 +28,16 @@ export interface LocatePoint extends LatLon {
 	radiusM?: number;
 }
 
-/** One candidate edge a point can snap onto. */
+/** One candidate edge a point can snap onto, classified by the adapter. */
 export interface LocatedEdge {
 	coordinate: Coordinate;
 	distanceM?: number;
 	/** Connected network through the edge (min of inbound and outbound). */
 	reach: number;
-	use?: string;
-	surface?: string;
+	/** A driveway, parking aisle, alley or similar service way. */
+	serviceWay: boolean;
+	/** Unset when the engine reported no surface for the edge. */
+	surface?: SurfaceBucket;
 }
 
 export interface LocatedPoint {

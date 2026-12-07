@@ -1,5 +1,5 @@
-import { bucketFromValhallaSurface, bucketMatchesPreference } from "../routing/surface";
-import type { SurfaceType } from "../routing/types";
+import { bucketMatchesPreference } from "../routing/surface";
+import type { SurfaceBucket, SurfaceType } from "../routing/types";
 import type { Coordinate } from "../types";
 import { haversineDistance } from "../utils/geospatial";
 import { loopRadiusKm } from "./fan";
@@ -10,14 +10,19 @@ import type { CandidatePlan } from "./types";
 // dropped or moved to the correlated road position (the dead-end-spur fix).
 // Pure: the caller runs the locate and hands the results back in.
 
-/** One edge a point can snap onto, as the routing engine's locate reports it. */
+/** One edge a point can snap onto, as the routing engine's locate reports and classifies it. */
 export interface SnapEdge {
 	coordinate: Coordinate;
 	distanceM?: number;
 	/** Connected network through the edge (min of inbound and outbound). */
 	reach: number;
-	use?: string;
-	surface?: string;
+	/**
+	 * A driveway, parking aisle, alley or similar service way: a via snapped
+	 * onto one is a guaranteed silly detour in and back out.
+	 */
+	serviceWay: boolean;
+	/** Unset when the engine reported no surface; such an edge never wins the surface nudge. */
+	surface?: SurfaceBucket;
 }
 
 /** One point to locate; `radiusM` widens the search for the surface nudge. */
@@ -29,17 +34,6 @@ export interface SnapLocatePoint {
 
 /** A start that snaps further than this is effectively somewhere else. */
 export const MAX_START_SNAP_KM = 0.5;
-
-// A via snapped onto one of these is a guaranteed silly detour (driveways,
-// parking aisles); skip such edges when a better candidate edge exists.
-export const BAD_EDGE_USES: ReadonlySet<string> = new Set([
-	"driveway",
-	"parking_aisle",
-	"parking",
-	"alley",
-	"emergency_access",
-	"drive_through",
-]);
 
 // Reach = how much network is connected through the edge (capped at 50 by
 // /locate). Tiny values mean a dead-end pocket; the loop would spur in and
@@ -54,17 +48,16 @@ export const SURFACE_NUDGE_RADIUS_M = 500;
 export function pickViaEdge(edges: SnapEdge[] | undefined, pref: SurfaceType): SnapEdge | null {
 	const usable = edges ?? [];
 	if (usable.length === 0) return null;
-	const preferred = usable.filter((e) => !BAD_EDGE_USES.has(e.use ?? "") && e.reach >= MIN_EDGE_REACH);
+	// A via on a service way is a guaranteed silly detour; skip such edges
+	// (and dead-end pockets) when a better candidate edge exists.
+	const preferred = usable.filter((e) => !e.serviceWay && e.reach >= MIN_EDGE_REACH);
 	let pool = preferred.length > 0 ? preferred : usable;
 	// The surface nudge: with a strict preference, a farther edge on the right
 	// surface beats the nearest one on the wrong surface; the via then drags
 	// the whole loop onto that network (Valhalla never detours for surface on
 	// its own; vias are the only lever that can).
 	if (pref !== "mixed") {
-		const matching = pool.filter((e) => {
-			const surface = e.surface;
-			return typeof surface === "string" && bucketMatchesPreference(bucketFromValhallaSurface(surface), pref);
-		});
+		const matching = pool.filter((e) => e.surface !== undefined && bucketMatchesPreference(e.surface, pref));
 		if (matching.length > 0) pool = matching;
 	}
 	// Among acceptable edges, nearest to the requested point wins.
