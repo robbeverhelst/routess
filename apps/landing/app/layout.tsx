@@ -9,6 +9,7 @@ import { HTML_LANG, type Locale, REPO_URL } from "@/lib/i18n";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { getLocale } from "@/lib/locale";
 import { localeBase, localeContext } from "@/lib/locale-context";
+import { localizedPage, ogLocale, samePath } from "@/lib/seo";
 
 import { AnimationRoot } from "./components/AnimationRoot";
 import "./globals.css";
@@ -32,38 +33,21 @@ const monoFont = JetBrains_Mono({
 });
 
 export async function generateMetadata(): Promise<Metadata> {
-	const { locale, sister, selfBase, sisterBase } = await localeContext();
+	const { locale, sister, selfBase } = await localeContext();
 	const dict = getDict(locale);
-
 	return {
+		...localizedPage(locale, {
+			pathByLocale: samePath("/"),
+			title: dict.meta.landing.title,
+			description: dict.meta.landing.description,
+			twitterCard: "summary_large_image",
+			openGraph: { locale: ogLocale(locale), alternateLocale: ogLocale(sister) },
+		}),
 		title: {
 			default: dict.meta.landing.title,
 			template: "%s · routess",
 		},
-		description: dict.meta.landing.description,
 		metadataBase: new URL(selfBase),
-		alternates: {
-			canonical: `${selfBase}/`,
-			languages: {
-				[HTML_LANG[locale]]: `${selfBase}/`,
-				[HTML_LANG[sister]]: `${sisterBase}/`,
-				"x-default": "https://routess.com/",
-			},
-		},
-		openGraph: {
-			type: "website",
-			locale: HTML_LANG[locale].replace("-", "_"),
-			alternateLocale: HTML_LANG[sister].replace("-", "_"),
-			url: `${selfBase}/`,
-			siteName: "routess",
-			title: dict.meta.landing.title,
-			description: dict.meta.landing.description,
-		},
-		twitter: {
-			card: "summary_large_image",
-			title: dict.meta.landing.title,
-			description: dict.meta.landing.description,
-		},
 	};
 }
 

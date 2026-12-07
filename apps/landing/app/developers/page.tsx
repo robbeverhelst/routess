@@ -3,9 +3,9 @@ import type { Metadata } from "next";
 import { Fragment, type ReactNode } from "react";
 
 import { getDict } from "@/lib/content";
-import { DOCS_HOST, HTML_LANG, REPO_URL } from "@/lib/i18n";
+import { DOCS_HOST, REPO_URL } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale";
-import { localeContext } from "@/lib/locale-context";
+import { localizedPage, ogLocale, samePath } from "@/lib/seo";
 
 import { AccentInline } from "../components/AccentText";
 import { Footer } from "../components/Footer";
@@ -24,34 +24,15 @@ function renderInlineCode(s: string): ReactNode {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-	const { locale, sister, selfBase, sisterBase } = await localeContext();
+	const locale = await getLocale();
 	const dict = getDict(locale);
-	const url = `${selfBase}/developers`;
-	return {
+	return localizedPage(locale, {
+		pathByLocale: samePath("/developers"),
 		title: dict.meta.developers.title,
 		description: dict.meta.developers.description,
-		alternates: {
-			canonical: url,
-			languages: {
-				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sister]]: `${sisterBase}/developers`,
-				"x-default": "https://routess.com/developers",
-			},
-		},
-		openGraph: {
-			type: "website",
-			locale: HTML_LANG[locale].replace("-", "_"),
-			url,
-			siteName: "routess",
-			title: dict.meta.developers.title,
-			description: dict.meta.developers.description,
-		},
-		twitter: {
-			card: "summary_large_image",
-			title: dict.meta.developers.title,
-			description: dict.meta.developers.description,
-		},
-	};
+		twitterCard: "summary_large_image",
+		openGraph: { locale: ogLocale(locale) },
+	});
 }
 
 export default async function DevelopersPage() {

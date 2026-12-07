@@ -4,9 +4,10 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { articlePath, articlesFor, SECTION_PATHS, sectionFromPath } from "@/lib/articles";
 import type { ArticleSection } from "@/lib/articles/types";
 import { getDict } from "@/lib/content";
-import { HTML_LANG, type Locale } from "@/lib/i18n";
+import type { Locale } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale";
-import { localeBase, localeContext } from "@/lib/locale-context";
+import { localeBase } from "@/lib/locale-context";
+import { localizedPage } from "@/lib/seo";
 
 import { Footer } from "../components/Footer";
 import { Nav } from "../components/Nav";
@@ -46,25 +47,16 @@ function resolve(sectionParam: string, locale: Locale): { section: ArticleSectio
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ section: string }> }): Promise<Metadata> {
-	const { locale, sister, selfBase, sisterBase } = await localeContext();
+	const locale = await getLocale();
 	const resolved = resolve((await params).section, locale);
 	if (!resolved || "redirectTo" in resolved) return {};
 	const { section } = resolved;
 	const copy = COPY[section][locale];
-	const url = `${selfBase}/${SECTION_PATHS[section][locale]}`;
-	return {
+	return localizedPage(locale, {
+		pathByLocale: { en: `/${SECTION_PATHS[section].en}`, nl: `/${SECTION_PATHS[section].nl}` },
 		title: copy.title,
 		description: copy.intro,
-		alternates: {
-			canonical: url,
-			languages: {
-				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sister]]: `${sisterBase}/${SECTION_PATHS[section][sister]}`,
-				"x-default": `https://routess.com/${SECTION_PATHS[section].en}`,
-			},
-		},
-		openGraph: { type: "website", url, siteName: "routess", title: copy.title, description: copy.intro },
-	};
+	});
 }
 
 export default async function SectionIndexPage({ params }: { params: Promise<{ section: string }> }) {

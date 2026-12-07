@@ -6,10 +6,11 @@ import Script from "next/script";
 import { getDict } from "@/lib/content";
 import { fetchHub, fetchHubRoutes } from "@/lib/hub-api";
 import { type HubActivity, hubPath, isLiveHub } from "@/lib/hubs";
-import { APP_HOST, HTML_LANG, type Locale } from "@/lib/i18n";
+import { APP_HOST, type Locale } from "@/lib/i18n";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { getLocale } from "@/lib/locale";
-import { contextFor, localeBase } from "@/lib/locale-context";
+import { localeBase } from "@/lib/locale-context";
+import { localizedPage } from "@/lib/seo";
 
 import { Footer } from "./Footer";
 import { Nav } from "./Nav";
@@ -28,25 +29,14 @@ export async function hubMetadata(activity: HubActivity, locale: Locale, rawSlug
 	if (!hub || !isLiveHub(hub.indexableCount)) return {};
 	const dict = getDict(locale);
 	const copy = dict.hub.activities[activity];
-	const { sister, selfBase, sisterBase } = contextFor(locale);
-	const path = hubPath(activity, hub.slug, locale);
-	const url = `${selfBase}${path}`;
 	const title = copy.title.replace("{place}", hub.city);
 	const description = copy.description.replace("{count}", String(hub.indexableCount)).replace("{place}", hub.city);
-	return {
+	return localizedPage(locale, {
+		pathByLocale: { en: hubPath(activity, hub.slug, "en"), nl: hubPath(activity, hub.slug, "nl") },
 		title,
 		description,
-		alternates: {
-			canonical: url,
-			languages: {
-				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sister]]: `${sisterBase}${hubPath(activity, hub.slug, sister)}`,
-				"x-default": `https://routess.com${hubPath(activity, hub.slug, "en")}`,
-			},
-		},
-		openGraph: { type: "website", url, siteName: "routess", title, description },
-		twitter: { card: "summary", title, description },
-	};
+		twitterCard: "summary",
+	});
 }
 
 function jsonLd(title: string, path: string, locale: Locale) {
