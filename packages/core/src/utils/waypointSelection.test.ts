@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { Coordinate } from "../types";
-import { DEFAULT_SMART_WAYPOINT_THRESHOLDS, selectSmartWaypoints } from "./routeGeneration";
+import { DEFAULT_SMART_WAYPOINT_THRESHOLDS, selectSmartWaypoints } from "./waypointSelection";
 
 // ~111 m per 0.001 degree of latitude; longitude steps at the equator match.
 const STEP = 0.001;
