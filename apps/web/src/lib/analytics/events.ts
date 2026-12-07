@@ -25,7 +25,7 @@ export type ProductEvent =
 	| { name: "signup_started"; properties: { entry_point: string } }
 
 	// First run
-	| { name: "first_run_action_chosen"; properties: { choice: "generate" | "draw" } }
+	| { name: "first_run_action_chosen"; properties: { choice: "generate" | "import" | "draw" } }
 	| { name: "route_draft_started"; properties: { creation_source: CreationSource } }
 
 	// Route lifecycle
