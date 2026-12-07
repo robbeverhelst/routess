@@ -12,29 +12,6 @@ import { localizedPage } from "@/lib/seo";
 import { Footer } from "../components/Footer";
 import { Nav } from "../components/Nav";
 
-const COPY: Record<ArticleSection, Record<Locale, { title: string; intro: string }>> = {
-	compare: {
-		en: {
-			title: "Compare",
-			intro: "How routess stacks up against other route planners. Honest comparisons, trade-offs included.",
-		},
-		nl: {
-			title: "Vergelijk",
-			intro: "Hoe routess zich verhoudt tot andere routeplanners. Eerlijke vergelijkingen, nadelen inbegrepen.",
-		},
-	},
-	guides: {
-		en: {
-			title: "Guides",
-			intro: "Practical guides for planning routes, working with GPX files, and getting routes onto your devices.",
-		},
-		nl: {
-			title: "Gidsen",
-			intro: "Praktische gidsen voor routes plannen, werken met GPX-bestanden en routes op je toestellen krijgen.",
-		},
-	},
-};
-
 function resolve(sectionParam: string, locale: Locale): { section: ArticleSection } | { redirectTo: string } | null {
 	const match = sectionFromPath(sectionParam);
 	if (!match) return null;
@@ -51,7 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ section: 
 	const resolved = resolve((await params).section, locale);
 	if (!resolved || "redirectTo" in resolved) return {};
 	const { section } = resolved;
-	const copy = COPY[section][locale];
+	const copy = getDict(locale).sections[section];
 	return localizedPage(locale, {
 		pathByLocale: { en: `/${SECTION_PATHS[section].en}`, nl: `/${SECTION_PATHS[section].nl}` },
 		title: copy.title,
@@ -65,8 +42,8 @@ export default async function SectionIndexPage({ params }: { params: Promise<{ s
 	if (!resolved) notFound();
 	if ("redirectTo" in resolved) permanentRedirect(resolved.redirectTo);
 	const { section } = resolved;
-	const copy = COPY[section][locale];
 	const dict = getDict(locale);
+	const copy = dict.sections[section];
 	const articles = articlesFor(section);
 	return (
 		<>
