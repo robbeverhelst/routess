@@ -86,3 +86,21 @@ export function localizedPage(locale: Locale, page: PublicPage): Metadata {
 export function ogLocale(locale: Locale): string {
 	return HTML_LANG[locale].replace("-", "_");
 }
+
+/**
+ * schema.org BreadcrumbList for a public page: the `routess` home crumb, then
+ * `trail` in order, every item an absolute URL on `locale`'s host. Returned
+ * without `@context` so it can sit in a `@graph` or be wrapped by the caller.
+ */
+export function breadcrumbJsonLd(locale: Locale, trail: ReadonlyArray<{ name: string; path: string }>) {
+	const base = localeBase(locale);
+	return {
+		"@type": "BreadcrumbList",
+		itemListElement: [{ name: "routess", path: "/" }, ...trail].map((crumb, i) => ({
+			"@type": "ListItem",
+			position: i + 1,
+			name: crumb.name,
+			item: `${base}${crumb.path}`,
+		})),
+	};
+}

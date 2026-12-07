@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { LOCALES } from "./i18n";
-import { alternatesFor, localizedPage, type PublicPage, samePath } from "./seo";
+import { alternatesFor, breadcrumbJsonLd, localizedPage, type PublicPage, samePath } from "./seo";
 
 const HUB = { en: "/cycling-routes/gent", nl: "/fietsroutes/gent" };
 
@@ -672,5 +672,50 @@ describe("localizedPage", () => {
 		expect(localizedPage("nl", { ...page, indexable: false }).robots).toEqual({ index: false, follow: false });
 		expect(localizedPage("nl", page).robots).toBeUndefined();
 		expect(localizedPage("nl", { ...page, indexable: true }).robots).toBeUndefined();
+	});
+});
+
+describe("breadcrumbJsonLd", () => {
+	it("starts at the home crumb and lists items in order with absolute self-host URLs", () => {
+		expect(
+			breadcrumbJsonLd("nl", [
+				{ name: "Gidsen", path: "/gids" },
+				{ name: "Fietsroute plannen", path: "/gids/fietsroute-plannen" },
+			]),
+		).toEqual({
+			"@type": "BreadcrumbList",
+			itemListElement: [
+				{ "@type": "ListItem", position: 1, name: "routess", item: "https://routess.be/" },
+				{ "@type": "ListItem", position: 2, name: "Gidsen", item: "https://routess.be/gids" },
+				{
+					"@type": "ListItem",
+					position: 3,
+					name: "Fietsroute plannen",
+					item: "https://routess.be/gids/fietsroute-plannen",
+				},
+			],
+		});
+	});
+
+	it("serializes exactly as the pre-refactor hub breadcrumb", () => {
+		const hub = {
+			"@context": "https://schema.org",
+			...breadcrumbJsonLd("en", [{ name: "Cycling routes in Ghent", path: "/cycling-routes/gent" }]),
+		};
+		expect(JSON.stringify(hub)).toBe(
+			'{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"routess","item":"https://routess.com/"},{"@type":"ListItem","position":2,"name":"Cycling routes in Ghent","item":"https://routess.com/cycling-routes/gent"}]}',
+		);
+	});
+});
+
+describe("JSON-LD script blocks", () => {
+	it("only app/components/JsonLd.tsx writes an application/ld+json script", async () => {
+		const offenders: string[] = [];
+		for await (const file of new Bun.Glob("app/**/*.tsx").scan({ cwd: `${import.meta.dir}/..` })) {
+			if (file.endsWith("components/JsonLd.tsx")) continue;
+			const source = await Bun.file(`${import.meta.dir}/../${file}`).text();
+			if (source.includes("application/ld+json")) offenders.push(file);
+		}
+		expect(offenders).toEqual([]);
 	});
 });
