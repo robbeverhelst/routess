@@ -3,39 +3,21 @@ import { EventEmitter2 } from "@nestjs/event-emitter";
 import {
 	type AnchorContext,
 	anchorSnapRadiusKm,
-	applyAnchors,
-	bearingAlreadySeen,
-	candidateLifecycle,
-	type CandidatePlan,
 	closestPointOnSegment,
-	collectSurfaceAnchors,
 	type Coordinate,
 	destinationPoint,
 	type GenerationAnchor,
 	type GenerationFailureCode,
+	type GenerationOutcome,
 	haversineDistance,
 	INACTIVE_ANCHORS,
-	isochroneContourKm,
-	type LifecycleContext,
 	loopRadiusKm,
 	MAX_REQUIRED_ANCHORS,
-	NODE_NETWORK_VIA_COUNT,
-	OVERLAP_WARN_LIMIT,
-	planAtoBCandidates,
-	planCandidateFan,
-	planIsochroneCandidates,
-	planSurfaceAnchoredCandidates,
-	planSurfaceWave,
-	type RoutingPort,
-	type ScoredCandidate,
-	selectDiverseCandidates,
+	RoutingBusy,
+	runGeneration,
 	singleDetourOffsetKm,
-	snapLocatePoints,
-	snapPlans,
-	SURFACE_WAVE_TRIGGER_FIT,
-	type SurfaceType,
+	type TracedCandidate,
 	valhallaCostingFromPreferences,
-	type ValhallaCostingRequest,
 } from "@routess/core";
 
 import { RoutingEngine, RoutingShedError } from "../routing/routing-engine";
@@ -44,24 +26,14 @@ import type { GenerateRequestDto, GenerateResponseDto, GenerationCandidateDto } 
 import { nodeKindForActivity, NodeNetworksService } from "./node-networks.service";
 import { RoutingEnginePort } from "./routing-engine-port";
 
-// Orchestrates the RouteGeneration pipeline (ADR-0029): the pure stages and
-// the per-candidate lifecycle live in @routess/core; this service runs the
-// tactics (fan, isochrone fallback, surface wave) over one batched locate for
-// snap validation and a RoutingEnginePort that routes and traces candidates.
+// The RouteGeneration Adapter (ADR-0029): fills the anchors stage (explicit
+// anchors plus the NodeNetwork pool, ADR-0037), runs core's runGeneration over
+// a RoutingEnginePort, emits ROUTE_GENERATION_COMPLETED and maps candidates
+// to the response.
 
 // Keep a single generation's fan from monopolising the shared 32-call
 // concurrency cap (which sheds, not queues).
 const MAX_PARALLEL_CANDIDATES = 4;
-
-// Surface-wave iteration: re-anchor on each new loop's fresh surface, stopping
-// when a round adds little fit. Bounded so a generation can't fan out forever.
-const MAX_WAVE_ROUNDS = 3;
-const WAVE_IMPROVEMENT_EPSILON = 0.05;
-
-// An anchored candidate steers through gravel by force, which risks spur-in-
-// and-back excursions. Reject any the app would badge as low quality: a clean
-// fan loop beats a gravelly one riddled with dead-ends. (= OVERLAP_WARN_LIMIT.)
-const WAVE_MAX_OVERLAP = OVERLAP_WARN_LIMIT;
 
 class GenerationFailure extends Error {
 	constructor(readonly failureCode: GenerationFailureCode) {
@@ -107,13 +79,11 @@ export class GenerationService {
 
 	async generate(request: GenerateRequestDto): Promise<GenerateResponseDto> {
 		const startedAt = performance.now();
-		let valhallaCalls = 0;
-		const countCall = <T>(promise: Promise<T>): Promise<T> => {
-			valhallaCalls++;
-			return promise;
-		};
-
-		const emit = (outcome: "succeeded" | "failed", extra: Partial<RouteGenerationCompletedEvent> = {}) => {
+		const emit = (
+			outcome: "succeeded" | "failed",
+			valhallaCalls: number,
+			extra: Partial<RouteGenerationCompletedEvent> = {},
+		) => {
 			const event: RouteGenerationCompletedEvent = {
 				outcome,
 				activity: request.activity,
@@ -125,8 +95,8 @@ export class GenerationService {
 			this.eventEmitter.emit(ROUTE_GENERATION_COMPLETED, event);
 		};
 
-		const fail = (code: GenerationFailureCode, bestOverlapPct?: number): GenerateResponseDto => {
-			emit("failed", { failureCode: code, bestOverlapPct });
+		const fail = (code: GenerationFailureCode, valhallaCalls: number, bestOverlapPct?: number): GenerateResponseDto => {
+			emit("failed", valhallaCalls, { failureCode: code, bestOverlapPct });
 			return {
 				candidates: [],
 				failure: { code, ...(bestOverlapPct !== undefined ? { bestOverlapPct } : {}) },
@@ -134,80 +104,50 @@ export class GenerationService {
 		};
 
 		const start: Coordinate = [request.start.lon, request.start.lat];
-		const costing = valhallaCostingFromPreferences(request.activity, request.preferences);
-		const port = new RoutingEnginePort(this.engine, costing, () => {
-			valhallaCalls++;
-		});
-
 		const isAtoB = request.routeType === "a-to-b";
 		const end: Coordinate | undefined = isAtoB && request.end ? [request.end.lon, request.end.lat] : undefined;
-		if (isAtoB && (!end || haversineDistance(start, end) <= 0)) return fail("invalid_input");
+		if (isAtoB && (!end || haversineDistance(start, end) <= 0)) return fail("invalid_input", 0);
 
 		let anchors: AnchorContext;
 		try {
 			anchors = await this.buildAnchorContext(request, start, end);
 		} catch (err) {
-			if (err instanceof GenerationFailure) return fail(err.failureCode);
+			if (err instanceof GenerationFailure) return fail(err.failureCode, 0);
 			throw err;
 		}
 
-		// Knooppunt mode rides on via density: a 5-via ring snapped onto Nodes
-		// follows the network far better than the default 3 corners.
-		const fanViaCount = anchors.networkFitMode ? NODE_NETWORK_VIA_COUNT : undefined;
-		let plans = end
-			? planAtoBCandidates(start, end, request.targetDistanceKm, request.excludeBearings)
-			: planCandidateFan(start, request.heading, request.targetDistanceKm, request.excludeBearings, fanViaCount);
-		if (plans.length === 0) return fail("all_bearings_excluded");
-		plans = plans.map((plan) => applyAnchors(plan, anchors, start));
-
-		// One batched /locate validates the start, end, and every via point:
-		// vias in fields, water, or off-network get their candidate dropped or
-		// snapped to the correlated road position (the dead-end-spur fix).
-		let snappedPlans: CandidatePlan[];
+		const costing = valhallaCostingFromPreferences(request.activity, request.preferences);
+		let outcome: GenerationOutcome;
 		try {
-			snappedPlans = await countCall(
-				this.locateAndSnap(start, plans, request.targetDistanceKm, costing, request.preferences.surfacePreference, end),
+			outcome = await runGeneration(
+				{
+					start,
+					end,
+					targetDistanceKm: request.targetDistanceKm,
+					heading: request.heading,
+					surfacePreference: request.preferences.surfacePreference,
+					excludeBearings: request.excludeBearings,
+				},
+				anchors,
+				new RoutingEnginePort(this.engine, costing),
+				{ concurrency: MAX_PARALLEL_CANDIDATES, warn: (message) => this.logger.warn(message) },
 			);
 		} catch (err) {
-			if (err instanceof GenerationFailure) return fail(err.failureCode);
+			// The engine shed calls where the policy says that fails the
+			// generation: the caller gets the 503 (routing is busy), not a
+			// failure code that blames the area.
+			if (err instanceof RoutingBusy) throw new RoutingShedError();
 			throw err;
 		}
-		const scored =
-			snappedPlans.length > 0
-				? await this.routeAndScore(snappedPlans, start, request, anchors, port, {
-						// The corridor tactic places exact-budget detours; the loop
-						// fan's ring-rescale refinement does not apply to it.
-						refineDistance: !end,
-						end,
-					})
-				: [];
 
-		// Isochrone fallback (generation v2, loops only): a fan that routes
-		// nothing usually means hostile geometry (coast, canal belt), not an
-		// unroutable area — retry once with vias on the reachability frontier.
-		let usedIsochroneFallback = false;
-		if (scored.length === 0 && !end) {
-			scored.push(...(await this.isochroneFallback(start, request, costing, anchors, port, countCall)));
-			usedIsochroneFallback = scored.length > 0;
+		if (outcome.failure) {
+			return fail(outcome.failure.code, outcome.engineCalls, outcome.failure.bestOverlapPct);
 		}
-		if (scored.length === 0) return fail("no_candidates_routable");
-
-		// The surface wave harvests loop anchors; the corridor tactic gets its
-		// surface bias from the locate nudge alone.
-		if (!end) {
-			scored.push(...(await this.surfaceWave(scored, plans, start, request, costing, anchors, port, countCall)));
-		}
-
-		const selected = selectDiverseCandidates(scored);
-		if (selected.length === 0) {
-			const bestOverlap = Math.min(...scored.map((c) => c.score.overlap));
-			return fail("all_candidates_low_quality", Math.round(bestOverlap * 100));
-		}
-
-		emit("succeeded", {
+		const selected = outcome.candidates;
+		emit("succeeded", outcome.engineCalls, {
 			candidateCount: selected.length,
 			bestOverlapPct: Math.round(selected[0].score.overlap * 100),
-			usedIsochroneFallback,
+			usedIsochroneFallback: outcome.usedIsochroneFallback,
 			...(selected[0].score.networkFit !== undefined
 				? { bestNetworkFitPct: Math.round(selected[0].score.networkFit * 100) }
 				: {}),
@@ -276,196 +216,7 @@ export class GenerationService {
 		return { pool, required, snapRadiusKm: anchorSnapRadiusKm(request.targetDistanceKm), networkFitMode };
 	}
 
-	private async locateAndSnap(
-		start: Coordinate,
-		plans: CandidatePlan[],
-		targetDistanceKm: number,
-		costing: ValhallaCostingRequest,
-		surfacePreference: SurfaceType,
-		end?: Coordinate,
-	): Promise<CandidatePlan[]> {
-		const located = await this.engine.locate(
-			snapLocatePoints(start, plans, surfacePreference, end),
-			costing,
-			"generation",
-		);
-		const result = snapPlans(plans, located, { start, end, targetDistanceKm, surfacePreference });
-		if ("failure" in result) throw new GenerationFailure(result.failure);
-		return result.plans;
-	}
-
-	private async routeAndScore(
-		plans: CandidatePlan[],
-		start: Coordinate,
-		request: GenerateRequestDto,
-		anchors: AnchorContext,
-		port: RoutingPort,
-		options: { refineDistance: boolean; end?: Coordinate } = { refineDistance: true },
-	): Promise<(ScoredCandidate & { shape: string })[]> {
-		const ctx: LifecycleContext = {
-			start,
-			end: options.end,
-			targetDistanceKm: request.targetDistanceKm,
-			surfacePreference: request.preferences.surfacePreference,
-			anchors,
-			refineDistance: options.refineDistance,
-		};
-		const results: (ScoredCandidate & { shape: string })[] = [];
-		const queue = [...plans];
-		let shed: RoutingShedError | undefined;
-
-		const worker = async () => {
-			for (let plan = queue.shift(); plan; plan = queue.shift()) {
-				try {
-					const candidate = await candidateLifecycle(plan, port, ctx);
-					if (candidate) results.push(candidate);
-				} catch (err) {
-					if (err instanceof RoutingShedError) shed = err;
-					// One failed candidate never sinks the generation; the fan has more.
-					this.logger.warn(`Candidate at bearing ${plan.bearingDeg} failed: ${(err as Error).message}`);
-				}
-			}
-		};
-
-		await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL_CANDIDATES, plans.length) }, () => worker()));
-		// Nothing routed and the engine shed calls: the caller gets the 503
-		// (routing is busy), not a no_candidates_routable that blames the area.
-		if (results.length === 0 && shed) throw shed;
-		return results;
-	}
-
-	// The surface wave (second-wave candidate tactic): when a strict surface
-	// preference is still poorly met after the fan, exploit what the fan
-	// learned. Harvest the matching surface runs from existing traces and route
-	// a candidate anchored on them (the only lever that genuinely drags the
-	// loop onto that network). Then iterate: each anchored loop crosses fresh
-	// surface the fan never saw, so re-harvesting from it yields richer anchors
-	// — a loop-until-no-improvement exploitation. If no anchors ever surface,
-	// fall back to probing the bearings adjacent to the best-fitting candidate.
-	private async surfaceWave(
-		scored: (ScoredCandidate & { shape: string })[],
-		fanPlans: CandidatePlan[],
-		start: Coordinate,
-		request: GenerateRequestDto,
-		costing: ValhallaCostingRequest,
-		anchors: AnchorContext,
-		port: RoutingPort,
-		countCall: <T>(promise: Promise<T>) => Promise<T>,
-	): Promise<(ScoredCandidate & { shape: string })[]> {
-		const pref = request.preferences.surfacePreference;
-		if (pref === "mixed" || scored.length === 0) return [];
-		const best = scored.reduce((a, b) => (b.score.surfaceFit > a.score.surfaceFit ? b : a));
-		if (best.score.surfaceFit >= SURFACE_WAVE_TRIGGER_FIT) return [];
-
-		const produced: (ScoredCandidate & { shape: string })[] = [];
-		const pool = [...scored];
-		let bestFit = best.score.surfaceFit;
-
-		for (let round = 0; round < MAX_WAVE_ROUNDS; round++) {
-			const surfaceAnchors = collectSurfaceAnchors(pool, pref, start, request.targetDistanceKm);
-			const plans = planSurfaceAnchoredCandidates(start, surfaceAnchors, request.targetDistanceKm).filter(
-				(plan) => !bearingAlreadySeen(plan.bearingDeg, request.excludeBearings),
-			);
-			// Anchor vias are midpoints of edges already traversed: on the network
-			// by construction (no snap pass), and re-planning for distance would
-			// rebuild the geometric ring (no refinement). Plans descend by via
-			// count; take the first that routes, since many `through` points often
-			// defeat the router.
-			let routed: (ScoredCandidate & { shape: string }) | null = null;
-			for (const plan of plans) {
-				// Wave plans stay a pure surface tactic (their vias are already on
-				// the network); anchors are not re-applied, but NetworkFit is still
-				// scored via the shared context so all candidates stay comparable.
-				let candidate: (ScoredCandidate & { shape: string }) | undefined;
-				try {
-					[candidate] = await this.routeAndScore([plan], start, request, anchors, port, {
-						refineDistance: false,
-					});
-				} catch (err) {
-					// A shed wave still leaves the fan's candidates to return.
-					if (err instanceof RoutingShedError) return produced;
-					throw err;
-				}
-				// Forcing the loop through gravel can spur in and back out; a
-				// candidate with too much overlap reads as dead-ends, so skip it
-				// and let the cascade's fewer-via plans try a cleaner shape.
-				if (candidate && candidate.score.overlap <= WAVE_MAX_OVERLAP) {
-					routed = candidate;
-					break;
-				}
-			}
-			if (!routed) break;
-
-			produced.push(routed);
-			pool.push(routed);
-			// Stop once a round stops meaningfully improving surface fit.
-			if (routed.score.surfaceFit <= bestFit + WAVE_IMPROVEMENT_EPSILON) break;
-			bestFit = routed.score.surfaceFit;
-		}
-		if (produced.length > 0) return produced;
-
-		// No anchors ever surfaced: probe bearings adjacent to the best fit.
-		const usedBearings = [...fanPlans.map((p) => p.bearingDeg), ...(request.excludeBearings ?? [])];
-		const wavePlans = planSurfaceWave(start, best.plan.bearingDeg, request.targetDistanceKm, usedBearings);
-		if (wavePlans.length === 0) return [];
-
-		let snapped: CandidatePlan[];
-		try {
-			snapped = await countCall(this.locateAndSnap(start, wavePlans, request.targetDistanceKm, costing, pref));
-		} catch {
-			// The wave is opportunistic; the fan's candidates stand on their own.
-			return [];
-		}
-		if (snapped.length === 0) return [];
-		try {
-			return await this.routeAndScore(snapped, start, request, anchors, port);
-		} catch (err) {
-			// A shed wave still leaves the fan's candidates to return.
-			if (err instanceof RoutingShedError) return [];
-			throw err;
-		}
-	}
-
-	/**
-	 * The isochrone fallback tactic: ask Valhalla which points are reachable
-	 * at ~target/2.6 road distance and plan two-via loops along that frontier.
-	 * Opportunistic like the wave — any failure just returns no candidates.
-	 */
-	private async isochroneFallback(
-		start: Coordinate,
-		request: GenerateRequestDto,
-		costing: ValhallaCostingRequest,
-		anchors: AnchorContext,
-		port: RoutingPort,
-		countCall: <T>(promise: Promise<T>) => Promise<T>,
-	): Promise<(ScoredCandidate & { shape: string })[]> {
-		try {
-			const frontier = await countCall(
-				this.engine.isochrone(
-					{ lat: start[1], lon: start[0] },
-					costing,
-					isochroneContourKm(request.targetDistanceKm),
-					"generation",
-				),
-			);
-
-			let plans = planIsochroneCandidates(start, frontier, request.heading, request.excludeBearings);
-			if (plans.length === 0) return [];
-			plans = plans.map((plan) => applyAnchors(plan, anchors, start));
-
-			const snapped = await countCall(
-				this.locateAndSnap(start, plans, request.targetDistanceKm, costing, request.preferences.surfacePreference),
-			);
-			if (snapped.length === 0) return [];
-			return await this.routeAndScore(snapped, start, request, anchors, port);
-		} catch (err) {
-			if (err instanceof RoutingShedError) throw err;
-			this.logger.warn(`Isochrone fallback failed: ${(err as Error).message}`);
-			return [];
-		}
-	}
-
-	private toDto(candidate: ScoredCandidate & { shape: string }): GenerationCandidateDto {
+	private toDto(candidate: TracedCandidate): GenerationCandidateDto {
 		return {
 			bearingDeg: candidate.plan.bearingDeg,
 			// Vias project onto the routed loop so waypoint markers sit exactly
