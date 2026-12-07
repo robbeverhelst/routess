@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it } from "bun:test";
 
 import { type Coordinate, encodePolyline6, RoutingBusy, valhallaCostingFromPreferences } from "@routess/core";
 import { RoutingEnginePort } from "src/generation/routing-engine-port";
-import { type EngineLocation, RoutingNoPathError, RoutingShedError, RoutingUpstreamError } from "src/routing/routing-engine";
+import {
+	type EngineLocation,
+	RoutingNoPathError,
+	RoutingShedError,
+	RoutingUpstreamError,
+} from "src/routing/routing-engine";
 
 import { FakeRoutingEngine } from "../../fixtures/mocks/fake-routing-engine";
 
