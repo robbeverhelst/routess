@@ -1,9 +1,13 @@
 import { EntityManager } from "@mikro-orm/postgresql";
-import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { EventEmitter2 } from "@nestjs/event-emitter";
 
 import { AnalyticsErasureService } from "../analytics/analytics-erasure.service";
+import type { AppConfig } from "../config/app-config";
+import { APP_CONFIG } from "../config/config.module";
 import { Route } from "../entities/route.entity";
-import { User } from "../entities/user.entity";
+import { User, type UserRole } from "../entities/user.entity";
+import { USER_UNDELETED, type UserUndeletedEvent } from "../telemetry/domain-events";
 import { SessionService } from "./session.service";
 
 // Days of grace between self-initiated deletion and the hard delete.
@@ -17,6 +21,14 @@ export const SELF_DELETE_GRACE_DAYS = 30;
 // the grace window ends). Every transition, and the cascade onto the User's
 // Routes, is spelled out here and nowhere else; callers name the transition.
 //
+// ADMIN_EMAILS role reconciliation (ADR 0015): the role an address should
+// have, or null when reconciliation is off (allowlist empty), in which case
+// the role on the row stands.
+export function desiredRole(adminEmails: readonly string[], email: string): UserRole | null {
+	if (adminEmails.length === 0) return null;
+	return adminEmails.includes(email.toLowerCase()) ? "admin" : "user";
+}
+
 // Provided by AuthModule rather than UsersModule: Google sign-in revives soft-
 // deleted Users, and UsersModule already imports AuthModule.
 @Injectable()
@@ -27,7 +39,41 @@ export class AccountLifecycle {
 		private readonly em: EntityManager,
 		private readonly sessionService: SessionService,
 		private readonly analyticsErasure: AnalyticsErasureService,
+		private readonly events: EventEmitter2,
+		@Inject(APP_CONFIG)
+		private readonly config: AppConfig,
 	) {}
+
+	// A returning User proved `signInEmail` through Google. Brings an account
+	// back to life and reconciles its role; returns whether the loaded entity
+	// changed and needs a flush, which the caller does with its own changes.
+	//
+	// - Soft-deleted by an admin (ADR 0016): the User and their Routes come
+	//   back, and USER_UNDELETED is emitted.
+	// - Pending erasure (ADR 0017): the User asked to be erased, so the Routes
+	//   stay deleted; only the User row's deletedAt clears, so the session works
+	//   and the app shows the cancel-deletion screen.
+	// - The role follows ADMIN_EMAILS for the signed-in address (ADR 0015).
+	async completeSignIn(user: User, signInEmail: string): Promise<boolean> {
+		let mutated = false;
+		const isPendingHardDelete = user.deletionStatus === "pending_hard_delete";
+		if (user.deletedAt && !isPendingHardDelete) {
+			await this.undelete(user.id);
+			user.deletedAt = undefined;
+			mutated = true;
+			this.events.emit(USER_UNDELETED, { userId: user.id } satisfies UserUndeletedEvent);
+		} else if (user.deletedAt && isPendingHardDelete) {
+			await this.em.getConnection().execute(`update "user" set "deleted_at" = null where "id" = ?`, [user.id]);
+			user.deletedAt = undefined;
+			mutated = true;
+		}
+		const role = desiredRole(this.config.auth.adminEmails, signInEmail);
+		if (role && user.role !== role) {
+			user.role = role;
+			mutated = true;
+		}
+		return mutated;
+	}
 
 	// Admin moderation soft delete (ADR 0016). Status stays `active`, so the
 	// User comes back on relogin or admin restore. Soft-deletes the Routes that
@@ -107,7 +153,7 @@ export class AccountLifecycle {
 	// Relogin revive of an admin soft delete (ADR 0016): the User row and their
 	// Routes come back. Writes straight to the database; the caller updates the
 	// loaded entity.
-	async undelete(userId: number): Promise<void> {
+	private async undelete(userId: number): Promise<void> {
 		await this.em.getConnection().execute(`update "user" set "deleted_at" = null where "id" = ?`, [userId]);
 		await this.reviveRoutes(userId);
 	}

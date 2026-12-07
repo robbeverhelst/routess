@@ -2,11 +2,14 @@ import { describe, expect, it } from "bun:test";
 
 import type { EntityManager } from "@mikro-orm/postgresql";
 import { NotFoundException } from "@nestjs/common";
+import type { EventEmitter2 } from "@nestjs/event-emitter";
 import type { AnalyticsErasureService } from "src/analytics/analytics-erasure.service";
-import { AccountLifecycle, SELF_DELETE_GRACE_DAYS } from "src/auth/account-lifecycle";
+import { AccountLifecycle, desiredRole, SELF_DELETE_GRACE_DAYS } from "src/auth/account-lifecycle";
 import type { SessionService } from "src/auth/session.service";
+import type { AppConfig } from "src/config/app-config";
 import { Route } from "src/entities/route.entity";
 import { User } from "src/entities/user.entity";
+import { USER_UNDELETED } from "src/telemetry/domain-events";
 
 // AccountLifecycle through its interface on an in-memory EntityManager that
 // records every write in order. The real database path runs in the
@@ -19,6 +22,7 @@ type Write =
 	| { sessionsRevoked: number; reason?: string }
 	| { eventsErased: number }
 	| { transaction: { sql: string; params: unknown[] }[] }
+	| { event: string; payload: unknown }
 	| "cleared";
 
 interface Harness {
@@ -28,12 +32,12 @@ interface Harness {
 }
 
 interface World {
-	user?: User | null;
 	routes?: Route[];
 	expired?: User[];
+	adminEmails?: string[];
 }
 
-function makeLifecycle(user: User | null, world: Omit<World, "user"> = {}): Harness {
+function makeLifecycle(user: User | null, world: World = {}): Harness {
 	const writes: Write[] = [];
 	const lookups: unknown[] = [];
 	const persisted = new Set<User>();
@@ -98,11 +102,20 @@ function makeLifecycle(user: User | null, world: Omit<World, "user"> = {}): Harn
 			return userId === 8 ? null : 3;
 		},
 	};
+	const events = {
+		emit: (event: string, payload: unknown) => {
+			writes.push({ event, payload });
+			return true;
+		},
+	};
+	const config = { auth: { adminEmails: world.adminEmails ?? [] } };
 	return {
 		lifecycle: new AccountLifecycle(
 			em as unknown as EntityManager,
 			sessions as unknown as SessionService,
 			analytics as unknown as AnalyticsErasureService,
+			events as unknown as EventEmitter2,
+			config as unknown as AppConfig,
 		),
 		writes,
 		lookups,
@@ -170,14 +183,65 @@ describe("AccountLifecycle.cancelErasure (self, ADR 0017)", () => {
 	});
 });
 
-describe("AccountLifecycle.undelete (relogin revive, ADR 0016)", () => {
-	it("clears the User row's soft delete, then revives their Routes", async () => {
+describe("AccountLifecycle.completeSignIn (Google relogin, ADRs 0015-0017)", () => {
+	it("revives a User an admin soft-deleted, with their Routes, and emits USER_UNDELETED", async () => {
+		const user = userWith({ deletedAt: DELETED_AT });
 		const { lifecycle, writes } = makeLifecycle(null);
-		await lifecycle.undelete(7);
+		expect(await lifecycle.completeSignIn(user, "ada@example.com")).toBe(true);
+		expect(user.deletedAt).toBeUndefined();
 		expect(writes).toEqual([
 			{ sql: `update "user" set "deleted_at" = null where "id" = ?`, params: [7] },
 			REVIVE_ROUTES,
+			{ event: USER_UNDELETED, payload: { userId: 7 } },
 		]);
+	});
+
+	it("lets a User with a pending erasure in without reviving their Routes", async () => {
+		const user = userWith({
+			deletedAt: DELETED_AT,
+			deletionStatus: "pending_hard_delete",
+			deletionRequestedAt: DELETED_AT,
+		});
+		const { lifecycle, writes } = makeLifecycle(null);
+		expect(await lifecycle.completeSignIn(user, "ada@example.com")).toBe(true);
+		expect(user.deletedAt).toBeUndefined();
+		// Still pending: the app shows the cancel-deletion screen.
+		expect(user.deletionStatus).toBe("pending_hard_delete");
+		expect(user.deletionRequestedAt).toBe(DELETED_AT);
+		expect(writes).toEqual([{ sql: `update "user" set "deleted_at" = null where "id" = ?`, params: [7] }]);
+	});
+
+	it("leaves an active User alone when ADMIN_EMAILS is unset", async () => {
+		const user = userWith({ role: "admin" });
+		const { lifecycle, writes } = makeLifecycle(null);
+		expect(await lifecycle.completeSignIn(user, "ada@example.com")).toBe(false);
+		expect(user.role).toBe("admin");
+		expect(writes).toEqual([]);
+	});
+
+	it("reconciles the role from ADMIN_EMAILS for the signed-in address, both ways", async () => {
+		const promoted = userWith({ role: "user" });
+		const { lifecycle } = makeLifecycle(null, { adminEmails: ["ada@example.com"] });
+		expect(await lifecycle.completeSignIn(promoted, "ada@example.com")).toBe(true);
+		expect(promoted.role).toBe("admin");
+
+		const demoted = userWith({ role: "admin" });
+		expect(await lifecycle.completeSignIn(demoted, "bob@example.com")).toBe(true);
+		expect(demoted.role).toBe("user");
+
+		const unchanged = userWith({ role: "admin" });
+		expect(await lifecycle.completeSignIn(unchanged, "ada@example.com")).toBe(false);
+	});
+});
+
+describe("desiredRole (ADR 0015)", () => {
+	it("is null when reconciliation is off, so the stored role stands", () => {
+		expect(desiredRole([], "ada@example.com")).toBeNull();
+	});
+
+	it("is admin for an allowlisted address in any case, user otherwise", () => {
+		expect(desiredRole(["ada@example.com"], "Ada@Example.com")).toBe("admin");
+		expect(desiredRole(["ada@example.com"], "bob@example.com")).toBe("user");
 	});
 });
 
