@@ -5283,7 +5283,8 @@
 					},
 					"elevationGain": {
 						"type": "number",
-						"description": "Elevation gain in meters"
+						"description": "Elevation gain in meters; null when the seed carried none",
+						"nullable": true
 					},
 					"placeCity": {
 						"type": "string"

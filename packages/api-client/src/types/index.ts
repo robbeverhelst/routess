@@ -1,8 +1,10 @@
 import type {
+	ExternalRouteWire,
 	Feature,
 	Logger,
 	Provenance,
 	RouteActivity,
+	RouteSourceWire,
 	RouteVisibility,
 	RoutingPreferences,
 	SurfaceComposition,
@@ -518,27 +520,9 @@ export interface ApiRoute {
 	updatedAt: string;
 }
 
-// Detail for a seeded ExternalRoute page (/r/{slug}-x{id}, ADR 0035). No owner,
-// Waypoints, visibility, or share token; carries source attribution instead.
-// `kind: "external"` lets callers branch.
-export interface ApiExternalRoute {
-	id: number;
-	slugId: string;
-	name: string;
-	description?: string;
-	activity?: RouteActivity;
-	tags: string[];
-	geometry: [number, number][];
-	distance?: number;
-	duration?: number;
-	elevationGain?: number;
-	placeCity?: string;
-	placeRegion?: string;
-	placeCountryCode?: string;
-	source: ApiRouteSource;
-	kind: "external";
-	updatedAt: string;
-}
+// Detail for a seeded ExternalRoute page (/r/{slug}-x{id}, ADR 0035); the
+// wire shape lives in core.
+export type ApiExternalRoute = ExternalRouteWire;
 
 export interface ApiRouteFork {
 	externalRouteId: number;
@@ -685,15 +669,8 @@ export interface ApiFeedPage {
 	total: number;
 }
 
-// Attribution for a seeded ExternalRoute (ADR 0035). Present only on open-data
-// routes; user routes carry `user` instead. The creator-on-the-map.
-export interface ApiRouteSource {
-	key: string;
-	name: string;
-	license: string;
-	attribution: string;
-	url: string;
-}
+// Attribution for a seeded ExternalRoute (ADR 0035); the wire shape lives in core.
+export type ApiRouteSource = RouteSourceWire;
 
 // Item of GET /routes/public?gate=public — the in-app Discover surface
 // (CONTEXT.md "Discover"). Mostly the id slug form; seeded ExternalRoutes use

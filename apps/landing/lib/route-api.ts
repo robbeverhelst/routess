@@ -1,4 +1,4 @@
-import type { RouteActivity, RouteVisibility } from "@routess/core";
+import type { ExternalRouteWire, RouteActivity, RouteVisibility } from "@routess/core";
 
 import { apiGet, apiGetPage } from "./api";
 
@@ -45,21 +45,8 @@ export async function fetchPublicRoute(ref: number | string): Promise<PublicRout
 	});
 }
 
-export interface PublicExternalRoute {
-	id: number;
-	slugId: string;
-	name: string;
-	description?: string;
-	activity?: RouteActivity;
-	tags: string[];
-	geometry: [number, number][];
-	distance?: number;
-	duration?: number;
-	elevationGain?: number | null;
-	source: { key: string; name: string; license: string; attribution: string; url: string };
-	kind: "external";
-	updatedAt: string;
-}
+// The wire shape lives in core (deepening report 2026-12, next-seven #8).
+export type PublicExternalRoute = ExternalRouteWire;
 
 // ExternalRoutes are immutable between weekly seed refreshes (ADR 0035), so a
 // longer revalidation window than user routes is safe.
