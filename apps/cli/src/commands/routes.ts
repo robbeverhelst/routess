@@ -1,6 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
-import { calculatePathDistance, ROUTE_ACTIVITIES, type RouteActivity, type Waypoint } from "@routess/core";
+import {
+	calculatePathDistance,
+	ROUTE_ACTIVITIES,
+	type RouteActivity,
+	type RouteWire,
+	type Waypoint,
+} from "@routess/core";
 import type { Command } from "commander";
 
 import { request, requestRaw, requestWithHeaders } from "../client";
@@ -9,21 +15,23 @@ import { parseGpx } from "../gpx";
 import { CliError, EXIT_CODES, renderResult } from "../output";
 import { runWithProgram } from "../run";
 
-export interface RouteResponse {
-	id: number;
-	name: string;
-	description?: string | null;
-	activity?: string | null;
-	visibility: "private" | "unlisted" | "public";
-	tags: string[];
-	favourite: boolean;
-	distance?: number | null;
-	duration?: number | null;
-	elevationGain?: number | null;
-	shareToken?: string;
-	createdAt: string;
-	updatedAt: string;
-}
+// The fields the CLI reads from a Route; the wire shape lives in core.
+export type RouteResponse = Pick<
+	RouteWire,
+	| "id"
+	| "name"
+	| "description"
+	| "activity"
+	| "visibility"
+	| "tags"
+	| "favourite"
+	| "distance"
+	| "duration"
+	| "elevationGain"
+	| "shareToken"
+	| "createdAt"
+	| "updatedAt"
+>;
 
 interface PublicRouteSummary {
 	id: number;
