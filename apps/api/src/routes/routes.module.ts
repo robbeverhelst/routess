@@ -7,6 +7,7 @@ import { EntitlementsModule } from "../entitlements/entitlements.module";
 import { ExternalRoutesModule } from "../external-routes/external-routes.module";
 import { PlacesModule } from "../places/places.module";
 import { RoutingModule } from "../routing/routing.module";
+import { RouteAccess } from "./route-access";
 import { RouteWriter } from "./route-writer";
 import { RoutesController } from "./routes.controller";
 import { RoutesService } from "./routes.service";
@@ -21,7 +22,7 @@ import { SurfaceCompositionService } from "./surface-composition.service";
 		EntitlementsModule,
 	],
 	controllers: [RoutesController],
-	providers: [RoutesService, RouteWriter, SurfaceCompositionService],
-	exports: [RoutesService, RouteWriter],
+	providers: [RoutesService, RouteWriter, RouteAccess, SurfaceCompositionService],
+	exports: [RoutesService, RouteWriter, RouteAccess],
 })
 export class RoutesModule {}

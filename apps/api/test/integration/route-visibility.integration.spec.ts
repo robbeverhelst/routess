@@ -99,6 +99,56 @@ describe("Route Visibility Integration Tests", () => {
 		});
 	});
 
+	// RouteShare goes through the same read rule as GET /routes/:id
+	// (RouteAccess): a sender can only share a Route they could read by id.
+	describe("POST /social/shares", () => {
+		it("404s when a signed-in User shares someone else's unlisted Route by id", async () => {
+			const { user: alice } = await createTestUserWithAuth(app, { email: "alice@example.com" });
+			const { accessToken: bobToken } = await createTestUserWithAuth(app, { email: "bob@example.com" });
+			const { user: carol } = await createTestUserWithAuth(app, { email: "carol@example.com" });
+			const { id } = await createRoute(app, alice.id, "unlisted", "Sunday Gravel");
+			const res = await request(app.getHttpServer())
+				.post("/api/v1/social/shares")
+				.set("Authorization", `Bearer ${bobToken}`)
+				.send({ routeId: id, recipientHandle: carol.handle })
+				.expect(404);
+			// The refusal must not carry the token ref the share would have leaked.
+			expect(JSON.stringify(res.body)).not.toContain("sunday-gravel-");
+		});
+
+		it("lets the owner share their own unlisted Route; the inbox entry carries the token ref", async () => {
+			const { user: alice, accessToken: aliceToken } = await createTestUserWithAuth(app, {
+				email: "alice@example.com",
+			});
+			const { user: bob, accessToken: bobToken } = await createTestUserWithAuth(app, { email: "bob@example.com" });
+			const { id, shareToken } = await createRoute(app, alice.id, "unlisted", "Sunday Gravel");
+			await request(app.getHttpServer())
+				.post("/api/v1/social/shares")
+				.set("Authorization", `Bearer ${aliceToken}`)
+				.send({ routeId: id, recipientHandle: bob.handle })
+				.expect(201);
+			const inbox = await request(app.getHttpServer())
+				.get("/api/v1/social/shares/inbox")
+				.set("Authorization", `Bearer ${bobToken}`)
+				.expect(200);
+			expect(inbox.body).toHaveLength(1);
+			expect(inbox.body[0].route.slugId).toBe(`sunday-gravel-${shareToken}`);
+		});
+
+		it("lets a signed-in User share someone else's public Route", async () => {
+			const { user: alice } = await createTestUserWithAuth(app, { email: "alice@example.com" });
+			const { accessToken: bobToken } = await createTestUserWithAuth(app, { email: "bob@example.com" });
+			const { user: carol } = await createTestUserWithAuth(app, { email: "carol@example.com" });
+			const { id } = await createRoute(app, alice.id, "public", "Sunday Gravel");
+			const res = await request(app.getHttpServer())
+				.post("/api/v1/social/shares")
+				.set("Authorization", `Bearer ${bobToken}`)
+				.send({ routeId: id, recipientHandle: carol.handle })
+				.expect(201);
+			expect(res.body.route.slugId).toBe(`sunday-gravel-${id}`);
+		});
+	});
+
 	describe("GET /routes/by-user/:userId", () => {
 		it("returns only public routes — never private or unlisted", async () => {
 			const { user } = await createTestUserWithAuth(app, { email: "alice@example.com" });
