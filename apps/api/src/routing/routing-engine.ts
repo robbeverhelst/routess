@@ -1,5 +1,5 @@
 import { HttpException, HttpStatus } from "@nestjs/common";
-import type { Coordinate, ValhallaCostingRequest } from "@routess/core";
+import type { Coordinate, SurfaceBucket, ValhallaCostingRequest } from "@routess/core";
 
 // The one seam between Routess and its routing engine. Callers speak in
 // points, costings and domain-shaped results; the adapter behind it owns the
@@ -77,7 +77,13 @@ export interface EdgeTraceRequest {
 
 export interface TracedEdge {
 	wayId?: number;
-	surface?: string;
+	/** The edge's surface, classified by the adapter; set when `surface` was requested. */
+	surface?: SurfaceBucket;
+	/**
+	 * The provider's own surface label, for the trace-attributes proxy's wire
+	 * only (ADR 0021). Domain code reads `surface`.
+	 */
+	osmSurface?: string;
 	lengthKm?: number;
 	beginHeadingDeg?: number;
 	endHeadingDeg?: number;

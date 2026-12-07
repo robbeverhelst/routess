@@ -1,18 +1,30 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { valhallaCostingFromPreferences } from "@routess/core";
+import { type SurfaceEdge, UNKNOWN_SURFACE_BUCKET, valhallaCostingFromPreferences } from "@routess/core";
 
 import type { RouteRequestDto, RoutingRouteResponseDto } from "./dto/route.dto";
 import type { TraceAttributesRequestDto, TraceAttributesResponseDto } from "./dto/trace-attributes.dto";
-import { type EngineCostingModel, type LatLon, RoutingEngine, RoutingNoPathError } from "./routing-engine";
+import {
+	type EngineCostingModel,
+	type LatLon,
+	RoutingEngine,
+	RoutingNoPathError,
+	type TracedEdge,
+} from "./routing-engine";
+
+/** A shape's classified surface edges and the matched shape their indices point into. */
+export interface SurfaceTrace {
+	edges: (SurfaceEdge & Pick<TracedEdge, "osmSurface">)[];
+	shape?: string;
+}
 
 // Per-edge surface data for a shape. Shared by the trace-attributes endpoint
 // and save-time surface derivation, so both make the same engine call and a
 // save usually hits the entry the editing session already cached.
-export async function traceSurfaceEdges(
+export async function traceSurface(
 	engine: RoutingEngine,
 	points: LatLon[],
 	costing: EngineCostingModel,
-): Promise<TraceAttributesResponseDto> {
+): Promise<SurfaceTrace> {
 	const trace = await engine.traceEdges({
 		shape: { points },
 		costing: { costing },
@@ -21,10 +33,11 @@ export async function traceSurfaceEdges(
 	});
 	return {
 		edges: trace.edges.map((edge) => ({
-			surface: edge.surface,
-			length: edge.lengthKm,
-			begin_shape_index: edge.beginShapeIndex,
-			end_shape_index: edge.endShapeIndex,
+			surface: edge.surface ?? UNKNOWN_SURFACE_BUCKET,
+			osmSurface: edge.osmSurface,
+			lengthKm: edge.lengthKm,
+			beginShapeIndex: edge.beginShapeIndex,
+			endShapeIndex: edge.endShapeIndex,
 		})),
 		shape: trace.shape,
 	};
@@ -37,8 +50,19 @@ export class RoutingService {
 
 	constructor(private readonly engine: RoutingEngine) {}
 
+	// The proxy's wire predates classified edges and keeps the provider's
+	// surface label (ADR 0021); the web classifies it with core's table.
 	async traceAttributes(request: TraceAttributesRequestDto): Promise<TraceAttributesResponseDto> {
-		return traceSurfaceEdges(this.engine, request.shape, request.costing);
+		const trace = await traceSurface(this.engine, request.shape, request.costing);
+		return {
+			edges: trace.edges.map((edge) => ({
+				surface: edge.osmSurface,
+				length: edge.lengthKm,
+				begin_shape_index: edge.beginShapeIndex,
+				end_shape_index: edge.endShapeIndex,
+			})),
+			shape: trace.shape,
+		};
 	}
 
 	async route(request: RouteRequestDto): Promise<RoutingRouteResponseDto> {
