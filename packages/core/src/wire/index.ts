@@ -4,3 +4,4 @@
 // `Api*` names, and web, cli and landing import them instead of re-declaring.
 export * from "./external-route";
 export * from "./generation";
+export * from "./route";

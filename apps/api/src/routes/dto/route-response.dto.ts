@@ -5,7 +5,9 @@ import {
 	ROUTE_ACTIVITIES,
 	ROUTE_VISIBILITIES,
 	type RouteActivity,
+	type RouteForkWire,
 	type RouteVisibility,
+	type RouteWire,
 	type SurfaceComposition,
 	WAYPOINT_TYPES,
 	type WaypointType,
@@ -37,7 +39,7 @@ class WaypointResponseDto {
 	timestamp?: string;
 }
 
-export class ForkedFromExternalRouteDto {
+export class ForkedFromExternalRouteDto implements RouteForkWire {
 	@ApiProperty({ description: "Id of the ExternalRoute the geometry was forked from." })
 	externalRouteId!: number;
 
@@ -48,7 +50,7 @@ export class ForkedFromExternalRouteDto {
 	attribution?: string;
 }
 
-export class RouteResponseDto {
+export class RouteResponseDto implements RouteWire {
 	@ApiProperty()
 	id!: number;
 

@@ -11,6 +11,9 @@ const FINGERPRINTS: Record<string, string[]> = {
 	GenerationCandidateWire: ["bearingDeg", "overlapPct", "surfaceMetersByBucket"],
 	ExternalRouteWire: ["slugId", "geometry", "source", "kind"],
 	RouteSourceWire: ["key", "license", "attribution", "url"],
+	RouteWire: ["visibility", "shareToken", "tags"],
+	RouteForkWire: ["externalRouteId", "license", "attribution"],
+	PublicUserWire: ["handle", "idHash"],
 };
 
 const REPO = join(import.meta.dir, "../../../..");

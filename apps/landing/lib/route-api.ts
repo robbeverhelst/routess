@@ -1,28 +1,27 @@
-import type { ExternalRouteWire, RouteActivity, RouteVisibility } from "@routess/core";
+import type { ExternalRouteWire, RouteWire } from "@routess/core";
 
 import { apiGet, apiGetPage } from "./api";
 
-export interface PublicRoute {
-	id: number;
-	name: string;
-	description?: string;
-	activity?: RouteActivity;
-	visibility: RouteVisibility;
-	tags: string[];
-	waypoints: Array<{ coord: [number, number] }>;
-	geometry?: [number, number][];
-	distance?: number;
-	duration?: number;
-	elevationGain?: number;
-	updatedAt: string;
-	// Unguessable handle for share links; unlisted routes are only reachable
-	// anonymously via this token (numeric ids are public-only). Absent on a
-	// public Route read by id (the API's stranger shape).
-	shareToken?: string;
-	user?: { name: string; handle: string };
-	// Set when the route was forked from an ExternalRoute (ADR 0035).
-	forkedFrom?: { externalRouteId: number; license?: string; attribution?: string } | null;
-}
+// The fields the landing reads from a Route; the wire shape lives in core
+// (deepening report 2026-12, next-seven #8).
+export type PublicRoute = Pick<
+	RouteWire,
+	| "id"
+	| "name"
+	| "description"
+	| "activity"
+	| "visibility"
+	| "tags"
+	| "waypoints"
+	| "geometry"
+	| "distance"
+	| "duration"
+	| "elevationGain"
+	| "updatedAt"
+	| "shareToken"
+	| "user"
+	| "forkedFrom"
+>;
 
 export interface PublicRouteSummary {
 	id: number;
