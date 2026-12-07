@@ -4,7 +4,7 @@ import { EntityManager, EntityRepository, type FilterQuery } from "@mikro-orm/co
 import { InjectRepository } from "@mikro-orm/nestjs";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import {
-	isRouteIndexable,
+	externalRouteLink,
 	routeBoundingBox,
 	SEED_ADAPTERS,
 	type SeedAdapter,
@@ -373,7 +373,7 @@ export class ExternalRoutesService {
 		if (gate === "indexable") {
 			// ExternalRoutes are always public; the gate is the quality bar, and
 			// publicListingWhere now applies it in SQL, so this pages instead of
-			// scanning the table (#354). isRouteIndexable remains the authority.
+			// scanning the table (#354). The quality gate (externalRouteLink) remains the authority.
 			const [candidates, total] = await this.externalRouteRepository.findAndCount(where, {
 				fields: EXTERNAL_SUMMARY_FIELDS,
 				populate: ["source"],
@@ -381,15 +381,7 @@ export class ExternalRoutesService {
 				limit: take,
 			});
 			const items = candidates
-				.filter((r) =>
-					isRouteIndexable({
-						visibility: "public",
-						name: r.name,
-						distance: r.distance,
-						description: r.description,
-						tags: r.tags,
-					}),
-				)
+				.filter((r) => externalRouteLink(r).indexable)
 				.map((r) => toExternalRouteSummaryDto(r, { includeGeometry: false }));
 			return { items, total };
 		}

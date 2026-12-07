@@ -1,4 +1,4 @@
-import { buildRouteSlugId, formatDistance, formatDuration, isRouteIndexable, parseRouteSlugId } from "@routess/core";
+import { externalRouteLink, formatDistance, formatDuration, parseRouteSlugId, publicRouteLink } from "@routess/core";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 
@@ -51,13 +51,7 @@ async function resolveRoute(slugId: string): Promise<RouteView | null> {
 			elevationGain: route.elevationGain,
 			canonicalSlugId: route.slugId,
 			// ExternalRoutes are always public; the gate is the quality bar.
-			indexable: isRouteIndexable({
-				visibility: "public",
-				name: route.name,
-				distance: route.distance,
-				description: route.description,
-				tags: route.tags,
-			}),
+			indexable: externalRouteLink(route).indexable,
 			source: route.source,
 			gpxHref: `${PUBLIC_API_URL}/api/v1/external-routes/${route.id}/gpx`,
 		};
@@ -65,8 +59,10 @@ async function resolveRoute(slugId: string): Promise<RouteView | null> {
 	const route = await fetchPublicRoute(parsed.id ?? parsed.token);
 	if (!route) return null;
 	// Public routes get the canonical id URL; unlisted keep the unguessable
-	// token so the link cannot be derived from the sequential id.
-	const canonicalRef = route.visibility === "public" ? route.id : route.shareToken;
+	// token so the link cannot be derived from the sequential id. The API
+	// never serves a private Route anonymously.
+	const link = publicRouteLink(route);
+	if (!link) return null;
 	return {
 		name: route.name,
 		description: route.description,
@@ -75,8 +71,8 @@ async function resolveRoute(slugId: string): Promise<RouteView | null> {
 		distance: route.distance,
 		duration: route.duration,
 		elevationGain: route.elevationGain,
-		canonicalSlugId: buildRouteSlugId(route.name, canonicalRef),
-		indexable: isRouteIndexable(route),
+		canonicalSlugId: link.slugId,
+		indexable: link.indexable,
 		user: route.user,
 		// A fork of an ExternalRoute carries its attribution (ADR 0035).
 		...(route.forkedFrom?.attribution ? { source: { attribution: route.forkedFrom.attribution } } : {}),
