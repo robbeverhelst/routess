@@ -74,11 +74,6 @@ function jsonLd(article: Article, locale: Locale, sectionLabel: string) {
 	};
 }
 
-const SECTION_LABELS: Record<string, Record<Locale, string>> = {
-	compare: { en: "Compare", nl: "Vergelijk" },
-	guides: { en: "Guides", nl: "Gidsen" },
-};
-
 export default async function ArticlePage({ params }: { params: Promise<Params> }) {
 	const locale = await getLocale();
 	const resolved = resolve(await params, locale);
@@ -87,7 +82,7 @@ export default async function ArticlePage({ params }: { params: Promise<Params> 
 	const { article } = resolved;
 	const content = article.content[locale];
 	const dict = getDict(locale);
-	const sectionLabel = SECTION_LABELS[article.section]?.[locale] ?? article.section;
+	const sectionLabel = dict.sections[article.section].title;
 	return (
 		<>
 			<Nav dict={dict} locale={locale} />
