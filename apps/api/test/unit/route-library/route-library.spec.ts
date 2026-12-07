@@ -20,6 +20,7 @@ interface Call {
 function makeLibrary(rows: unknown[] = []) {
 	const calls: Call[] = [];
 	const counts: Array<{ em: string; entity: unknown; where: unknown }> = [];
+	const finds: Array<{ entity: unknown; where: unknown; options: unknown }> = [];
 	const fakeEm = (name: string) =>
 		({
 			getConnection: () => ({
@@ -28,13 +29,17 @@ function makeLibrary(rows: unknown[] = []) {
 					return rows;
 				},
 			}),
+			find: async (entity: unknown, where: unknown, options: unknown) => {
+				finds.push({ entity, where, options });
+				return rows;
+			},
 			count: async (entity: unknown, where: unknown) => {
 				counts.push({ em: name, entity, where });
 				return 4;
 			},
 		}) as unknown as EntityManager;
 	const library = new RouteLibraryService(fakeEm("default"));
-	return { library, calls, counts, fakeEm };
+	return { library, calls, counts, finds, fakeEm };
 }
 
 describe("RouteLibraryService.ownerStats", () => {
@@ -77,6 +82,35 @@ describe("RouteLibraryService.ownerStats", () => {
 
 		expect(await library.ownerStats(1, "library")).toEqual({ count: 0, distance: 0, elevationGain: 0 });
 		expect(await library.ownerStats(1, "public")).toEqual({ count: 0, distance: 0, elevationGain: 0 });
+	});
+});
+
+describe("RouteLibraryService.publicByOwner", () => {
+	it("profile view: the owner's public Routes, newest PublishedAt first with an id tiebreaker, 50 of them", async () => {
+		const { library, finds } = makeLibrary([{ id: 1 }]);
+
+		expect(await library.publicByOwner(7, "profile")).toEqual([{ id: 1 }] as never);
+		expect(finds).toEqual([
+			{
+				entity: Route,
+				where: { user: 7, visibility: "public" },
+				options: { orderBy: { publishedAt: "desc nulls last", id: "DESC" }, limit: 50 },
+			},
+		]);
+	});
+
+	it("browse view: the owner's public Routes with the owner loaded, newest created first, 100 of them", async () => {
+		const { library, finds } = makeLibrary();
+
+		await library.publicByOwner(7, "browse");
+
+		expect(finds).toEqual([
+			{
+				entity: Route,
+				where: { user: 7, visibility: "public" },
+				options: { populate: ["user"], orderBy: { createdAt: "DESC" }, limit: 100 },
+			},
+		]);
 	});
 });
 

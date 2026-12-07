@@ -11,7 +11,6 @@ import { visibleTo } from "../routes/route-access";
 import { toProfileRouteDto } from "../routes/route.mapper";
 import type { ProfileResponseDto } from "./dto/profile-response.dto";
 
-const PROFILE_ROUTE_LIMIT = 50;
 // A Profile is Indexable when it has at least this many Indexable Routes
 // (CONTEXT.md "Indexable"; thin-content rule).
 export const PROFILE_INDEXABLE_MIN_ROUTES = 3;
@@ -34,12 +33,7 @@ export class ProfilesService {
 			throw new NotFoundException(`Profile @${handle} not found`);
 		}
 
-		const publicRoutes = await this.routeRepository.find(
-			{ ...visibleTo(null), user: user.id },
-			// id tiebreaker: publishedAt ties (backfill, bulk publishes) would
-			// otherwise make paging skip or repeat routes.
-			{ orderBy: { publishedAt: "desc nulls last", id: "DESC" }, limit: PROFILE_ROUTE_LIMIT },
-		);
+		const publicRoutes = await this.routeLibrary.publicByOwner(user.id, "profile");
 		// Stats over public Routes only (CONTEXT.md "Profile"): aggregated in
 		// SQL so they stay correct beyond the listing window.
 		const [stats, followers, following] = await Promise.all([
