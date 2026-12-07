@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
-import Script from "next/script";
 
 import { articlePath, findArticle, SECTION_PATHS, sectionFromPath } from "@/lib/articles";
 import type { Article } from "@/lib/articles/types";
 import { getDict } from "@/lib/content";
 import { HTML_LANG, type Locale } from "@/lib/i18n";
-import { serializeJsonLd } from "@/lib/json-ld";
 import { getLocale } from "@/lib/locale";
 import { localeBase } from "@/lib/locale-context";
-import { localizedPage } from "@/lib/seo";
+import { breadcrumbJsonLd, localizedPage } from "@/lib/seo";
 
 import { ArticleBlocks, RichTextSpan } from "../../components/ArticleBlocks";
 import { Footer } from "../../components/Footer";
+import { JsonLd } from "../../components/JsonLd";
 import { Nav } from "../../components/Nav";
 
 interface Params {
@@ -67,19 +66,10 @@ function jsonLd(article: Article, locale: Locale, sectionLabel: string) {
 				author: { "@id": `${base}/#org` },
 				publisher: { "@id": `${base}/#org` },
 			},
-			{
-				"@type": "BreadcrumbList",
-				itemListElement: [
-					{ "@type": "ListItem", position: 1, name: "routess", item: `${base}/` },
-					{
-						"@type": "ListItem",
-						position: 2,
-						name: sectionLabel,
-						item: `${base}/${SECTION_PATHS[article.section][locale]}`,
-					},
-					{ "@type": "ListItem", position: 3, name: content.title, item: url },
-				],
-			},
+			breadcrumbJsonLd(locale, [
+				{ name: sectionLabel, path: `/${SECTION_PATHS[article.section][locale]}` },
+				{ name: content.title, path: articlePath(article, locale) },
+			]),
 		],
 	};
 }
@@ -120,12 +110,7 @@ export default async function ArticlePage({ params }: { params: Promise<Params> 
 				</section>
 			</main>
 			<Footer dict={dict} />
-			<Script
-				id="ld-article"
-				type="application/ld+json"
-				// biome-ignore lint/security/noDangerouslySetInnerHtml: serialized JSON-LD
-				dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd(article, locale, sectionLabel)) }}
-			/>
+			<JsonLd id="ld-article" data={jsonLd(article, locale, sectionLabel)} />
 		</>
 	);
 }

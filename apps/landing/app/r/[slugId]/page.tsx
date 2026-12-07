@@ -1,17 +1,15 @@
 import { buildRouteSlugId, formatDistance, formatDuration, isRouteIndexable, parseRouteSlugId } from "@routess/core";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
-import Script from "next/script";
 
 import { type Dict, getDict } from "@/lib/content";
-import { APP_HOST, type Locale } from "@/lib/i18n";
-import { serializeJsonLd } from "@/lib/json-ld";
+import { APP_HOST } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale";
-import { localeBase } from "@/lib/locale-context";
 import { fetchExternalRoute, fetchPublicRoute, PUBLIC_API_URL } from "@/lib/route-api";
-import { localizedPage, samePath } from "@/lib/seo";
+import { breadcrumbJsonLd, localizedPage, samePath } from "@/lib/seo";
 
 import { Footer } from "../../components/Footer";
+import { JsonLd } from "../../components/JsonLd";
 import { Nav } from "../../components/Nav";
 
 interface Params {
@@ -115,18 +113,6 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 	});
 }
 
-function jsonLd(route: RouteView, locale: Locale) {
-	const base = localeBase(locale);
-	return {
-		"@context": "https://schema.org",
-		"@type": "BreadcrumbList",
-		itemListElement: [
-			{ "@type": "ListItem", position: 1, name: "routess", item: `${base}/` },
-			{ "@type": "ListItem", position: 2, name: route.name, item: `${base}/r/${route.canonicalSlugId}` },
-		],
-	};
-}
-
 export default async function PublicRoutePage({ params }: { params: Promise<Params> }) {
 	const { slugId } = await params;
 	const route = await resolveRoute(slugId);
@@ -227,11 +213,12 @@ export default async function PublicRoutePage({ params }: { params: Promise<Para
 				</section>
 			</main>
 			<Footer dict={dict} />
-			<Script
+			<JsonLd
 				id="ld-route"
-				type="application/ld+json"
-				// biome-ignore lint/security/noDangerouslySetInnerHtml: serialized JSON-LD
-				dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd(route, locale)) }}
+				data={{
+					"@context": "https://schema.org",
+					...breadcrumbJsonLd(locale, [{ name: route.name, path: `/r/${route.canonicalSlugId}` }]),
+				}}
 			/>
 		</>
 	);
