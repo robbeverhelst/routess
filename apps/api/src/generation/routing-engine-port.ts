@@ -61,12 +61,12 @@ export class RoutingEnginePort implements RoutingPort {
 		try {
 			const { legs } = await this.engine.route(
 				[
-					{ lat: start[1], lon: start[0], type: "break" },
-					// `through` forbids U-turns at via points: the router must pass
+					{ lat: start[1], lon: start[0], passThrough: false },
+					// Vias pass through (no U-turn at them): the router must pass
 					// through and keep going, which is what makes the loop a loop
 					// (and keeps an a-to-b detour from collapsing back early).
-					...vias.map(([lon, lat]) => ({ lat, lon, type: "through" as const })),
-					{ lat: end[1], lon: end[0], type: "break" },
+					...vias.map(([lon, lat]) => ({ lat, lon, passThrough: true })),
+					{ lat: end[1], lon: end[0], passThrough: false },
 				],
 				this.costing,
 				"generation",
@@ -79,14 +79,13 @@ export class RoutingEnginePort implements RoutingPort {
 	}
 
 	private async traceCandidateEdges(shape: string): Promise<CandidateEdge[]> {
-		// The shape comes verbatim from Valhalla's own route response, but
-		// edge_walk still rejects it when costing nuances differ; walk_or_snap
-		// tries the exact walk first and falls back to map matching.
+		// The shape comes verbatim from the engine's own route response, so the
+		// engine walks it exactly first and falls back to map matching where
+		// costing nuances make the walk fail.
 		const trace = await this.engine.traceEdges(
 			{
 				shape: { polyline: shape },
 				costing: this.costing,
-				match: "walk-or-snap",
 				attributes: ["wayId", "surface", "length", "headings", "shapeIndices", "bicycleNetwork", "traffic"],
 			},
 			"generation",

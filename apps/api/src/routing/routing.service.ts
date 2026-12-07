@@ -28,7 +28,6 @@ export async function traceSurface(
 	const trace = await engine.traceEdges({
 		shape: { points },
 		costing: { costing },
-		match: "snap",
 		attributes: ["surface", "length", "shapeIndices"],
 	});
 	return {
