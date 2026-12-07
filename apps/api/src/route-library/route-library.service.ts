@@ -55,20 +55,21 @@ export function ownerRouteCountSql(userAlias: string): string {
 	return `(select count(*)::int from "route" r where r."user_id" = ${userAlias}."id" and r."deleted_at" is null)`;
 }
 
-// The two places a stranger browses one owner's public Routes, each with the
-// order and window its surface was built with:
-// - profile: the Profile page (`/profiles/:handle`), newest PublishedAt first
-//   (CONTEXT.md "PublishedAt"), id as the tiebreaker so paging over backfilled
-//   or bulk-published ties neither skips nor repeats; 50 Routes.
-// - browse: `/routes/by-user/:id`, newest created first, 100 Routes, with the
-//   owner loaded for the response's embedded user.
-// They disagree on order and window by history; both are kept until someone
-// picks one.
+// The two places a stranger browses one owner's public Routes. Both list
+// newest PublishedAt first (CONTEXT.md "PublishedAt", the domain's discovery
+// order), with id as the tiebreaker so paging over backfilled or
+// bulk-published ties neither skips nor repeats. They differ in window only,
+// which is a product call:
+// - profile: the Profile page (`/profiles/:handle`), 50 Routes.
+// - browse: `/routes/by-user/:id`, 100 Routes, with the owner loaded for the
+//   response's embedded user.
 export type PublicByOwnerView = "profile" | "browse";
 
+const PUBLISHED_ORDER = { publishedAt: "desc nulls last", id: "DESC" } as const;
+
 const PUBLIC_BY_OWNER: Record<PublicByOwnerView, FindOptions<Route, "user">> = {
-	profile: { orderBy: { publishedAt: "desc nulls last", id: "DESC" }, limit: 50 },
-	browse: { populate: ["user"], orderBy: { createdAt: "DESC" }, limit: 100 },
+	profile: { orderBy: PUBLISHED_ORDER, limit: 50 },
+	browse: { populate: ["user"], orderBy: PUBLISHED_ORDER, limit: 100 },
 };
 
 // Columns isRouteIndexable reads, plus the id.
