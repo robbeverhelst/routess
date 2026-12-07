@@ -3,27 +3,61 @@ import {
 	type Coordinate,
 	decodePolyline6,
 	type RouteLeg,
+	RoutingBusy,
 	type RoutingPort,
+	type SnapLocatePoint,
 	type ValhallaCostingRequest,
 } from "@routess/core";
 
-import { RoutingEngine, RoutingNoPathError, type TracedEdge } from "../routing/routing-engine";
+import {
+	type LocatedPoint,
+	RoutingEngine,
+	RoutingNoPathError,
+	RoutingShedError,
+	type TracedEdge,
+} from "../routing/routing-engine";
+
+/** The engine shed the call: the pipeline's RoutingBusy, whose policy table decides. */
+async function shedAsBusy<T>(call: Promise<T>): Promise<T> {
+	try {
+		return await call;
+	} catch (err) {
+		if (err instanceof RoutingShedError) throw new RoutingBusy(err.message);
+		throw err;
+	}
+}
 
 /**
  * The generation pipeline's RoutingPort over the RoutingEngine, bound to one
- * generation's costing. Owns the engine request shapes: via points typed
- * `through`, the walk-or-snap trace and its attribute list. `onCall` sees
- * every engine call the port makes.
+ * generation's costing. Owns the engine request shapes (via points typed
+ * `through`, the walk-or-snap trace and its attribute list) and maps the
+ * engine's errors: no path is a null route, a shed call is RoutingBusy.
  */
 export class RoutingEnginePort implements RoutingPort {
 	constructor(
 		private readonly engine: RoutingEngine,
 		private readonly costing: ValhallaCostingRequest,
-		private readonly onCall: () => void = () => {},
 	) {}
 
-	async route(start: Coordinate, vias: Coordinate[], end: Coordinate): Promise<RouteLeg[] | null> {
-		this.onCall();
+	locate(points: SnapLocatePoint[]): Promise<LocatedPoint[]> {
+		return shedAsBusy(this.engine.locate(points, this.costing, "generation"));
+	}
+
+	isochrone(center: Coordinate, distanceKm: number): Promise<Coordinate[]> {
+		return shedAsBusy(
+			this.engine.isochrone({ lat: center[1], lon: center[0] }, this.costing, distanceKm, "generation"),
+		);
+	}
+
+	route(start: Coordinate, vias: Coordinate[], end: Coordinate): Promise<RouteLeg[] | null> {
+		return shedAsBusy(this.routeLegs(start, vias, end));
+	}
+
+	traceEdges(shape: string): Promise<CandidateEdge[]> {
+		return shedAsBusy(this.traceCandidateEdges(shape));
+	}
+
+	private async routeLegs(start: Coordinate, vias: Coordinate[], end: Coordinate): Promise<RouteLeg[] | null> {
 		try {
 			const { legs } = await this.engine.route(
 				[
@@ -44,8 +78,7 @@ export class RoutingEnginePort implements RoutingPort {
 		}
 	}
 
-	async traceEdges(shape: string): Promise<CandidateEdge[]> {
-		this.onCall();
+	private async traceCandidateEdges(shape: string): Promise<CandidateEdge[]> {
 		// The shape comes verbatim from Valhalla's own route response, but
 		// edge_walk still rejects it when costing nuances differ; walk_or_snap
 		// tries the exact walk first and falls back to map matching.
