@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { Coordinate } from "../types";
-import { decodePolyline6, encodePolyline6 } from "./polyline6";
+import { decodePolyline6, encodePolyline5, encodePolyline6 } from "./polyline";
 
 describe("polyline6 codec", () => {
 	it("round-trips coordinates at 1e6 precision", () => {
@@ -22,5 +22,20 @@ describe("polyline6 codec", () => {
 	it("handles empty input", () => {
 		expect(encodePolyline6([])).toBe("");
 		expect(decodePolyline6("")).toEqual([]);
+	});
+});
+
+describe("encodePolyline5", () => {
+	it("matches Google's reference vector at 1e5 precision", () => {
+		const coords: Coordinate[] = [
+			[-120.2, 38.5],
+			[-120.95, 40.7],
+			[-126.453, 43.252],
+		];
+		expect(encodePolyline5(coords)).toBe("_p~iF~ps|U_ulLnnqC_mqNvxq`@");
+	});
+
+	it("encodes an empty path as an empty string", () => {
+		expect(encodePolyline5([])).toBe("");
 	});
 });

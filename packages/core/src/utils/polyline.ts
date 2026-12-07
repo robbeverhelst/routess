@@ -44,17 +44,27 @@ function encodeValue(value: number, out: string[]): void {
 	out.push(String.fromCharCode(v + 63));
 }
 
-export function encodePolyline6(coords: Coordinate[]): string {
+function encodePolyline(coords: Coordinate[], factor: number): string {
 	const out: string[] = [];
 	let prevLat = 0;
 	let prevLng = 0;
 	for (const [lon, lat] of coords) {
-		const latE6 = Math.round(lat * FACTOR);
-		const lngE6 = Math.round(lon * FACTOR);
-		encodeValue(latE6 - prevLat, out);
-		encodeValue(lngE6 - prevLng, out);
-		prevLat = latE6;
-		prevLng = lngE6;
+		const latE = Math.round(lat * factor);
+		const lngE = Math.round(lon * factor);
+		encodeValue(latE - prevLat, out);
+		encodeValue(lngE - prevLng, out);
+		prevLat = latE;
+		prevLng = lngE;
 	}
 	return out.join("");
+}
+
+export function encodePolyline6(coords: Coordinate[]): string {
+	return encodePolyline(coords, FACTOR);
+}
+
+// Google's precision-5 polyline, which the Mapbox Static Images API's path
+// overlay expects.
+export function encodePolyline5(coords: Coordinate[]): string {
+	return encodePolyline(coords, 1e5);
 }

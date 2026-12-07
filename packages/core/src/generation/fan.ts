@@ -1,5 +1,5 @@
 import type { Coordinate } from "../types";
-import { EARTH_RADIUS_KM } from "../utils/geospatial";
+import { EARTH_RADIUS_KM, toDegrees, toRadians } from "../utils/geospatial";
 import type { CandidatePlan, Heading } from "./types";
 
 // The geometric candidate fan (v1 candidate tactic, ADR-0029): for each
@@ -12,9 +12,6 @@ export const CIRCUITY_FACTOR = 1.3;
 
 /** Via points per candidate loop (start + vias = inscribed polygon corners). */
 export const VIA_POINT_COUNT = 3;
-
-const toRadians = (deg: number): number => (deg * Math.PI) / 180;
-const toDegrees = (rad: number): number => (rad * 180) / Math.PI;
 
 export const normalizeBearing = (deg: number): number => ((deg % 360) + 360) % 360;
 
