@@ -234,7 +234,7 @@ describe("GenerationService", () => {
 				shape: tracedShape,
 				edges: Array.from({ length: 24 }, (_, i) => ({
 					wayId: i,
-					surface: i < 3 ? "gravel" : "paved",
+					surface: i < 3 ? "unpaved" : "paved",
 					lengthKm: 30 / 24,
 					beginShapeIndex: i,
 					endShapeIndex: i + 1,

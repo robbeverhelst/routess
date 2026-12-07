@@ -93,7 +93,7 @@ describe("RoutingEnginePort", () => {
 			return {
 				shape: encodePolyline6(matched),
 				edges: [
-					{ wayId: 7, lengthKm: 0.5, surface: "gravel", beginShapeIndex: 0, endShapeIndex: 3, onBikeNetwork: true },
+					{ wayId: 7, lengthKm: 0.5, surface: "unpaved", beginShapeIndex: 0, endShapeIndex: 3, onBikeNetwork: true },
 					{ wayId: 8 },
 				],
 			};
