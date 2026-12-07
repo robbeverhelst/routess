@@ -1,6 +1,7 @@
 import type { Waypoint } from "@routess/core";
 import { useEffect, useRef, useState } from "react";
 
+import { routeDraftCommands } from "@/features/routing/routeDraftCommands";
 import { useRoutingStore } from "@/features/routing/routingStore";
 import { emitAppEvent } from "@/lib/app-events";
 import { type SupportedLanguage, t } from "@/lib/i18n";
@@ -99,7 +100,7 @@ export function SearchModal() {
 		if (!r.coords) return;
 		const [lng, lat] = r.coords;
 		if (searchIntent !== "fly") {
-			const { waypoints, setWaypoints, saveSnapshot } = useRoutingStore.getState();
+			const { waypoints } = useRoutingStore.getState();
 			const wp: Waypoint = { coord: [lng, lat], type: "routed", name: r.name };
 			const next = waypoints.slice();
 			if (searchIntent === "replace-start") {
@@ -116,8 +117,7 @@ export function SearchModal() {
 					if (next.length > 1) next[next.length - 1] = { ...wp };
 				}
 			}
-			saveSnapshot();
-			setWaypoints(next);
+			routeDraftCommands.replaceWaypoints(next);
 			emitAppEvent("routess:recalculate-route");
 		}
 		emitAppEvent("routess:fly-to", { coordinates: [lng, lat], zoom: 14 });

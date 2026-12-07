@@ -4,8 +4,8 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useGoPro, useProGateReason } from "@/features/billing/proGates";
 import { candidateWaypoints, startGeneration } from "@/features/generation/generationService";
+import { routeDraftCommands } from "@/features/routing/routeDraftCommands";
 import { useRouteDraftEditor } from "@/features/routing/RouteDraftEditorProvider";
-import { useRoutingStore } from "@/features/routing/routingStore";
 import { useIsMobile } from "@/hooks/useViewport";
 import { emitAppEvent } from "@/lib/app-events";
 import { useT } from "@/lib/i18n";
@@ -329,16 +329,16 @@ export function GenerationOverlay() {
 			pushToast({ kind: "danger", title: result.message ?? t("common.tryAgain") });
 			return;
 		}
-		const store = useRoutingStore.getState();
-		store.setActivity(request.activity);
-		store.setRoutingPreferences(request.preferences);
-		store.setCreationSource("generated");
-		// The candidate's routed metrics beat the straight-line estimate that
-		// exact-path loading falls back to.
-		store.setRouteMetrics({
-			distanceMeters: Math.round(selected.distanceKm * 1000),
-			durationSeconds: Math.round(selected.durationSeconds),
-			isOffline: false,
+		routeDraftCommands.markGenerated({
+			activity: request.activity,
+			preferences: request.preferences,
+			// The candidate's routed metrics beat the straight-line estimate that
+			// exact-path loading falls back to.
+			metrics: {
+				distanceMeters: Math.round(selected.distanceKm * 1000),
+				durationSeconds: Math.round(selected.durationSeconds),
+				isOffline: false,
+			},
 		});
 		useGenerationStore.getState().dismiss();
 	};

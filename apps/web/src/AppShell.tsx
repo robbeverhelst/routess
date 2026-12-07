@@ -6,6 +6,7 @@ import MapWithRouting from "@/components/MapWithRouting";
 import { OgGrantBanner } from "@/features/billing/OgGrantBanner";
 import { useClaimLocalRoutes } from "@/features/localRoutes/claimLocalRoutes";
 import { ResumeNavBanner } from "@/features/navigation/ResumeNavBanner";
+import { routeDraftCommands } from "@/features/routing/routeDraftCommands";
 import {
 	useCanRedo,
 	useCanUndo,
@@ -14,7 +15,6 @@ import {
 	useIsMapLocked,
 	useRouteDistance,
 	useRouteDuration,
-	useSetIsMapLocked,
 	useWaypoints,
 } from "@/features/routing/routingStore";
 import { useRouteSurfaceSync } from "@/features/routing/services/useSurfaceBreakdown";
@@ -174,7 +174,6 @@ export function AppShell({ initialCenter, initialZoom, routeId }: AppShellProps)
 	const canUndo = useCanUndo();
 	const canRedo = useCanRedo();
 	const isLocked = useIsMapLocked();
-	const setIsLocked = useSetIsMapLocked();
 
 	useRouteSurfaceSync();
 	useRouteDraftRehydration();
@@ -498,7 +497,7 @@ export function AppShell({ initialCenter, initialZoom, routeId }: AppShellProps)
 			canRemoveRoute={hasAnyWaypoint}
 			hasRoute={hasRoute}
 			isLocked={isLocked}
-			onLock={() => setIsLocked(!isLocked)}
+			onLock={() => routeDraftCommands.setMapLocked(!isLocked)}
 			onSearch={() => openModal("search")}
 			onLocate={() => emitAppEvent("routess:locate")}
 			isLocating={locateButton.isLocating}
