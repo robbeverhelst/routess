@@ -46,7 +46,6 @@ const REMAINING: Record<string, { count: number; reason: string }> = {
 	"places/places.service.ts": { count: 2, reason: "derived Place write-back for one Route and its backfill" },
 	"routing/cues.service.ts": { count: 1, reason: "loads one Route by id for its navigation cues" },
 	"telemetry/metrics.service.ts": { count: 1, reason: "startup counters for the business metrics" },
-	"users/data-export.service.ts": { count: 1, reason: "the owner's whole library for export; read model slice 4" },
 };
 
 async function routeQueriesByFile(): Promise<Record<string, number>> {

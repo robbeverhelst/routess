@@ -187,6 +187,13 @@ export class RouteLibraryService {
 		return (candidates as Route[]).filter((route) => isRouteIndexable(route));
 	}
 
+	// The owner's whole RouteLibrary, oldest first, up to `limit` Routes:
+	// every visibility, full rows (waypoints and geometry). For the owner's
+	// own data export; never for a stranger.
+	libraryOf(ownerId: number, limit: number): Promise<Route[]> {
+		return this.em.find(Route, { user: ownerId }, { orderBy: { createdAt: "ASC" }, limit });
+	}
+
 	// How many Routes the owner has saved (the RouteLibrary's size). Pass the
 	// transaction's EntityManager when the count must see that transaction,
 	// as the saved-Route allowance does under its User row lock.

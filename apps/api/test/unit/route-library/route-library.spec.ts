@@ -207,6 +207,17 @@ describe("RouteLibraryService Indexable reads", () => {
 	});
 });
 
+describe("RouteLibraryService.libraryOf", () => {
+	it("reads the owner's whole library, any visibility, oldest first, up to the limit", async () => {
+		const { library, finds } = makeLibrary([{ id: 3 }]);
+
+		expect(await library.libraryOf(7, 1000)).toEqual([{ id: 3 }] as never);
+		expect(finds).toEqual([
+			{ entity: Route, where: { user: 7 }, options: { orderBy: { createdAt: "ASC" }, limit: 1000 } },
+		]);
+	});
+});
+
 describe("RouteLibraryService.count", () => {
 	it("counts the owner's Routes through the ORM, so the soft-delete filter applies", async () => {
 		const { library, counts } = makeLibrary();

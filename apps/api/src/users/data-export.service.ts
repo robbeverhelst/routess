@@ -6,8 +6,9 @@ import JSZip from "jszip";
 
 import { Entitlement } from "../entities/entitlement.entity";
 import { Payment } from "../entities/payment.entity";
-import { Route } from "../entities/route.entity";
+import type { Route } from "../entities/route.entity";
 import { User } from "../entities/user.entity";
+import { RouteLibraryService } from "../route-library/route-library.service";
 
 // Hard ceiling on the number of Routes that can be exported in one ZIP.
 // Above this, sync request-time export becomes unfriendly (slow, memory).
@@ -96,27 +97,23 @@ export class DataExportService {
 	constructor(
 		@InjectRepository(User)
 		private readonly userRepository: EntityRepository<User>,
-		@InjectRepository(Route)
-		private readonly routeRepository: EntityRepository<Route>,
 		@InjectRepository(Entitlement)
 		private readonly entitlementRepository: EntityRepository<Entitlement>,
 		@InjectRepository(Payment)
 		private readonly paymentRepository: EntityRepository<Payment>,
+		private readonly routeLibrary: RouteLibraryService,
 	) {}
 
 	async buildExportZip(userId: number): Promise<{ filename: string; bytes: Buffer }> {
 		const user = await this.userRepository.findOneOrFail({ id: userId });
-		const totalRoutes = await this.routeRepository.count({ user: userId });
+		const totalRoutes = await this.routeLibrary.count(userId);
 		if (totalRoutes > MAX_EXPORT_ROUTES) {
 			throw new BadRequestException(
 				`This account has ${totalRoutes} routes, more than the export limit of ${MAX_EXPORT_ROUTES}. Contact support for a manual export.`,
 			);
 		}
 
-		const routes = await this.routeRepository.find(
-			{ user: userId },
-			{ orderBy: { createdAt: "ASC" }, limit: MAX_EXPORT_ROUTES },
-		);
+		const routes = await this.routeLibrary.libraryOf(userId, MAX_EXPORT_ROUTES);
 
 		const entitlements = await this.entitlementRepository.find({ user: userId }, { orderBy: { createdAt: "ASC" } });
 		const payments = await this.paymentRepository.find({ user: userId }, { orderBy: { paidAt: "ASC" } });
