@@ -1,4 +1,5 @@
-import { HTML_LANG, SELF_HOST } from "@/lib/i18n";
+import { DEFAULT_LOCALE } from "@/lib/i18n";
+import { alternatesFor, type PathByLocale } from "@/lib/seo";
 
 // Segmented sitemap index per page type (docs/agents/seo.md): /sitemap.xml is
 // the index, each segment below lives at /sitemaps/{segment}.xml. Hand-rolled
@@ -27,11 +28,13 @@ export function xmlEscape(value: string): string {
 		.replace(/'/g, "&apos;");
 }
 
-export function localizedAlternates(enPath: string, nlPath: string): SitemapAlternate[] {
-	return [
-		{ hreflang: HTML_LANG.en, href: `https://${SELF_HOST.en}${enPath}` },
-		{ hreflang: HTML_LANG.nl, href: `https://${SELF_HOST.nl}${nlPath}` },
-	];
+// The page head's hreflang cluster, x-default included (docs/agents/seo.md):
+// same function, so a sitemap entry and its page can never disagree.
+export function sitemapAlternates(pathByLocale: PathByLocale): SitemapAlternate[] {
+	return Object.entries(alternatesFor(DEFAULT_LOCALE, pathByLocale).languages).map(([hreflang, href]) => ({
+		hreflang,
+		href,
+	}));
 }
 
 export function urlsetXml(urls: SitemapUrl[]): string {

@@ -1,6 +1,7 @@
 import { localeContext } from "@/lib/locale-context";
 import { fetchIndexableProfiles } from "@/lib/profile-api";
-import { localizedAlternates, type SitemapUrl, urlsetXml, xmlResponse } from "@/lib/sitemap-xml";
+import { samePath } from "@/lib/seo";
+import { sitemapAlternates, type SitemapUrl, urlsetXml, xmlResponse } from "@/lib/sitemap-xml";
 
 // Indexable Profiles (>= 3 Indexable routes; the API applies the gate).
 export async function GET() {
@@ -13,7 +14,7 @@ export async function GET() {
 			lastModified: profile.updatedAt,
 			changeFrequency: "monthly",
 			priority: 0.5,
-			alternates: localizedAlternates(path, path),
+			alternates: sitemapAlternates(samePath(path)),
 		};
 	});
 
