@@ -6,9 +6,10 @@ import Script from "next/script";
 import { getDict } from "@/lib/content";
 import { fetchHub, fetchHubRoutes } from "@/lib/hub-api";
 import { type HubActivity, hubPath, isLiveHub } from "@/lib/hubs";
-import { APP_HOST, HTML_LANG, type Locale, SELF_HOST } from "@/lib/i18n";
+import { APP_HOST, HTML_LANG, type Locale } from "@/lib/i18n";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { getLocale } from "@/lib/locale";
+import { contextFor, localeBase } from "@/lib/locale-context";
 
 import { Footer } from "./Footer";
 import { Nav } from "./Nav";
@@ -27,9 +28,9 @@ export async function hubMetadata(activity: HubActivity, locale: Locale, rawSlug
 	if (!hub || !isLiveHub(hub.indexableCount)) return {};
 	const dict = getDict(locale);
 	const copy = dict.hub.activities[activity];
-	const sisterLocale: Locale = locale === "en" ? "nl" : "en";
+	const { sister, selfBase, sisterBase } = contextFor(locale);
 	const path = hubPath(activity, hub.slug, locale);
-	const url = `https://${SELF_HOST[locale]}${path}`;
+	const url = `${selfBase}${path}`;
 	const title = copy.title.replace("{place}", hub.city);
 	const description = copy.description.replace("{count}", String(hub.indexableCount)).replace("{place}", hub.city);
 	return {
@@ -39,7 +40,7 @@ export async function hubMetadata(activity: HubActivity, locale: Locale, rawSlug
 			canonical: url,
 			languages: {
 				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sisterLocale]]: `https://${SELF_HOST[sisterLocale]}${hubPath(activity, hub.slug, sisterLocale)}`,
+				[HTML_LANG[sister]]: `${sisterBase}${hubPath(activity, hub.slug, sister)}`,
 				"x-default": `https://routess.com${hubPath(activity, hub.slug, "en")}`,
 			},
 		},
@@ -49,7 +50,7 @@ export async function hubMetadata(activity: HubActivity, locale: Locale, rawSlug
 }
 
 function jsonLd(title: string, path: string, locale: Locale) {
-	const base = `https://${SELF_HOST[locale]}`;
+	const base = localeBase(locale);
 	return {
 		"@context": "https://schema.org",
 		"@type": "BreadcrumbList",
@@ -75,7 +76,7 @@ export async function RegionalHubPage({
 	// keyword belongs to .be, the English one to .com. Cross-host requests get
 	// a 301 to the canonical home so no duplicate content can be indexed.
 	if (locale !== expectedLocale) {
-		permanentRedirect(`https://${SELF_HOST[expectedLocale]}${hubPath(activity, slug, expectedLocale)}`);
+		permanentRedirect(`${localeBase(expectedLocale)}${hubPath(activity, slug, expectedLocale)}`);
 	}
 	if (rawSlug !== slug) permanentRedirect(hubPath(activity, slug, expectedLocale));
 	const hub = await fetchHub(activity, slug);

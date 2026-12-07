@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import Script from "next/script";
 
 import { getDict } from "@/lib/content";
-import { APP_HOST, HTML_LANG, type Locale, SELF_HOST, SISTER_HOST } from "@/lib/i18n";
+import { APP_HOST, HTML_LANG, type Locale } from "@/lib/i18n";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { getLocale } from "@/lib/locale";
+import { localeBase, localeContext } from "@/lib/locale-context";
 import { fetchPublicProfile, type PublicProfile } from "@/lib/profile-api";
 
 import { Footer } from "../../components/Footer";
@@ -27,11 +28,10 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 	const { handle } = await params;
 	const profile = await fetchPublicProfile(handle);
 	if (!profile) return {};
-	const locale = await getLocale();
+	const { locale, sister, selfBase, sisterBase } = await localeContext();
 	const dict = getDict(locale);
-	const sisterLocale: Locale = locale === "en" ? "nl" : "en";
 	const path = `/u/${profile.handle}`;
-	const url = `https://${SELF_HOST[locale]}${path}`;
+	const url = `${selfBase}${path}`;
 	const description = summary(dict.profilePage.summaryTemplate, profile);
 	const title = `${profile.name} (@${profile.handle})`;
 	return {
@@ -44,7 +44,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 			canonical: url,
 			languages: {
 				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sisterLocale]]: `https://${SISTER_HOST[locale]}${path}`,
+				[HTML_LANG[sister]]: `${sisterBase}${path}`,
 				"x-default": `https://routess.com${path}`,
 			},
 		},
@@ -54,7 +54,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 }
 
 function jsonLd(profile: PublicProfile, locale: Locale) {
-	const base = `https://${SELF_HOST[locale]}`;
+	const base = localeBase(locale);
 	return {
 		"@context": "https://schema.org",
 		"@type": "ProfilePage",

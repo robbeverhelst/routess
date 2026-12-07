@@ -5,9 +5,10 @@ import type { ReactNode } from "react";
 
 import { umamiScriptSrc } from "@/lib/analytics";
 import { getDict } from "@/lib/content";
-import { HTML_LANG, type Locale, REPO_URL, SELF_HOST, SISTER_HOST } from "@/lib/i18n";
+import { HTML_LANG, type Locale, REPO_URL } from "@/lib/i18n";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { getLocale } from "@/lib/locale";
+import { localeBase, localeContext } from "@/lib/locale-context";
 
 import { AnimationRoot } from "./components/AnimationRoot";
 import "./globals.css";
@@ -31,11 +32,8 @@ const monoFont = JetBrains_Mono({
 });
 
 export async function generateMetadata(): Promise<Metadata> {
-	const locale = await getLocale();
+	const { locale, sister, selfBase, sisterBase } = await localeContext();
 	const dict = getDict(locale);
-	const selfHost = SELF_HOST[locale];
-	const sisterHost = SISTER_HOST[locale];
-	const sisterLocale: Locale = locale === "en" ? "nl" : "en";
 
 	return {
 		title: {
@@ -43,20 +41,20 @@ export async function generateMetadata(): Promise<Metadata> {
 			template: "%s · routess",
 		},
 		description: dict.meta.landing.description,
-		metadataBase: new URL(`https://${selfHost}`),
+		metadataBase: new URL(selfBase),
 		alternates: {
-			canonical: `https://${selfHost}/`,
+			canonical: `${selfBase}/`,
 			languages: {
-				[HTML_LANG[locale]]: `https://${selfHost}/`,
-				[HTML_LANG[sisterLocale]]: `https://${sisterHost}/`,
+				[HTML_LANG[locale]]: `${selfBase}/`,
+				[HTML_LANG[sister]]: `${sisterBase}/`,
 				"x-default": "https://routess.com/",
 			},
 		},
 		openGraph: {
 			type: "website",
 			locale: HTML_LANG[locale].replace("-", "_"),
-			alternateLocale: HTML_LANG[sisterLocale].replace("-", "_"),
-			url: `https://${selfHost}/`,
+			alternateLocale: HTML_LANG[sister].replace("-", "_"),
+			url: `${selfBase}/`,
 			siteName: "routess",
 			title: dict.meta.landing.title,
 			description: dict.meta.landing.description,
@@ -71,8 +69,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 function jsonLd(locale: Locale) {
 	const dict = getDict(locale);
-	const selfHost = SELF_HOST[locale];
-	const base = `https://${selfHost}`;
+	const base = localeBase(locale);
 	return {
 		"@context": "https://schema.org",
 		"@graph": [

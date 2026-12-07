@@ -1,17 +1,13 @@
-import { headers } from "next/headers";
-
 import { articlePath, ARTICLES, SECTION_PATHS } from "@/lib/articles";
 import type { ArticleSection } from "@/lib/articles/types";
-import { localeFromHost, SELF_HOST } from "@/lib/i18n";
+import { localeContext } from "@/lib/locale-context";
 import { localizedAlternates, type SitemapUrl, urlsetXml, xmlResponse } from "@/lib/sitemap-xml";
 
 const LAST_MODIFIED = "2026-06-02";
 
 // Static pages, article sections, and articles.
 export async function GET() {
-	const h = await headers();
-	const locale = localeFromHost(h.get("host"));
-	const base = `https://${SELF_HOST[locale]}`;
+	const { locale, selfBase: base } = await localeContext();
 
 	const staticEntries: SitemapUrl[] = [
 		{

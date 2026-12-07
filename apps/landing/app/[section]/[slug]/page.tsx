@@ -5,9 +5,10 @@ import Script from "next/script";
 import { articlePath, findArticle, SECTION_PATHS, sectionFromPath } from "@/lib/articles";
 import type { Article } from "@/lib/articles/types";
 import { getDict } from "@/lib/content";
-import { HTML_LANG, type Locale, SELF_HOST, SISTER_HOST } from "@/lib/i18n";
+import { HTML_LANG, type Locale } from "@/lib/i18n";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { getLocale } from "@/lib/locale";
+import { localeBase, localeContext } from "@/lib/locale-context";
 
 import { ArticleBlocks, RichTextSpan } from "../../components/ArticleBlocks";
 import { Footer } from "../../components/Footer";
@@ -25,7 +26,7 @@ function resolve(params: Params, locale: Locale): { article: Article } | { redir
 		// Path belongs to the sister locale: send the visitor to the sister host.
 		const article = findArticle(match.section, match.locale, params.slug);
 		if (!article) return null;
-		return { redirectTo: `https://${SELF_HOST[match.locale]}${articlePath(article, match.locale)}` };
+		return { redirectTo: `${localeBase(match.locale)}${articlePath(article, match.locale)}` };
 	}
 	const article = findArticle(match.section, locale, params.slug);
 	if (!article) return null;
@@ -33,13 +34,12 @@ function resolve(params: Params, locale: Locale): { article: Article } | { redir
 }
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
-	const locale = await getLocale();
+	const { locale, sister, selfBase, sisterBase } = await localeContext();
 	const resolved = resolve(await params, locale);
 	if (!resolved || "redirectTo" in resolved) return {};
 	const { article } = resolved;
 	const content = article.content[locale];
-	const sisterLocale: Locale = locale === "en" ? "nl" : "en";
-	const url = `https://${SELF_HOST[locale]}${articlePath(article, locale)}`;
+	const url = `${selfBase}${articlePath(article, locale)}`;
 	return {
 		title: content.metaTitle,
 		description: content.description,
@@ -47,7 +47,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 			canonical: url,
 			languages: {
 				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sisterLocale]]: `https://${SISTER_HOST[locale]}${articlePath(article, sisterLocale)}`,
+				[HTML_LANG[sister]]: `${sisterBase}${articlePath(article, sister)}`,
 				"x-default": `https://routess.com${articlePath(article, "en")}`,
 			},
 		},
@@ -64,7 +64,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 }
 
 function jsonLd(article: Article, locale: Locale, sectionLabel: string) {
-	const base = `https://${SELF_HOST[locale]}`;
+	const base = localeBase(locale);
 	const content = article.content[locale];
 	const url = `${base}${articlePath(article, locale)}`;
 	return {

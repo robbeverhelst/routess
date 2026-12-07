@@ -1,14 +1,10 @@
-import { headers } from "next/headers";
-
-import { localeFromHost, SELF_HOST } from "@/lib/i18n";
+import { localeContext } from "@/lib/locale-context";
 import { fetchIndexableProfiles } from "@/lib/profile-api";
 import { localizedAlternates, type SitemapUrl, urlsetXml, xmlResponse } from "@/lib/sitemap-xml";
 
 // Indexable Profiles (>= 3 Indexable routes; the API applies the gate).
 export async function GET() {
-	const h = await headers();
-	const locale = localeFromHost(h.get("host"));
-	const base = `https://${SELF_HOST[locale]}`;
+	const { selfBase: base } = await localeContext();
 
 	const entries: SitemapUrl[] = (await fetchIndexableProfiles()).map((profile) => {
 		const path = `/u/${profile.handle}`;
