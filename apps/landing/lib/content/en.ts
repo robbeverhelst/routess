@@ -1,3 +1,5 @@
+import { FREE_SAVED_ROUTE_LIMIT } from "@routess/core";
+
 import type { Dict } from "./types";
 
 export const en: Dict = {
@@ -133,7 +135,7 @@ export const en: Dict = {
 			"Unlimited route planning",
 			"3 generated routes a day, signed in",
 			"GPX import & export",
-			"Save up to 5 routes",
+			`Save up to ${FREE_SAVED_ROUTE_LIMIT} routes`,
 			"Public route sharing",
 		],
 		freeCta: "Plan a route",

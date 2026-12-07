@@ -1,3 +1,5 @@
+import { FREE_SAVED_ROUTE_LIMIT } from "@routess/core";
+
 import type { Dict } from "./types";
 
 // Parallel rewrite, not a literal translation. The English page is for the
@@ -136,7 +138,7 @@ export const nl: Dict = {
 			"Onbeperkt routes plannen",
 			"3 gegenereerde routes per dag als je aangemeld bent",
 			"GPX import & export",
-			"Tot 5 routes opslaan",
+			`Tot ${FREE_SAVED_ROUTE_LIMIT} routes opslaan`,
 			"Publieke route-deling",
 		],
 		freeCta: "Plan een route",
