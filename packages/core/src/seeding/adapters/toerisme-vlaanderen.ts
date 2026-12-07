@@ -1,6 +1,7 @@
 import type { Coordinate } from "../../types";
 import { calculatePathDistance } from "../../utils/geospatial";
 import { toRouteSlug } from "../../utils/slug";
+import { nearestEndpoint } from "../stitch";
 import type { SeedAdapter, SeedRoute, SeedSourceMeta } from "../types";
 
 // Toerisme Vlaanderen icoonroutes: the 9 iconic Flemish long-distance cycle
@@ -48,10 +49,6 @@ function segmentCoords(geometry: IcoonrouteFeature["geometry"]): Coordinate[] {
 	return [];
 }
 
-function squaredDistance(a: Coordinate, b: Coordinate): number {
-	return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
-}
-
 // Orders a route's segments into one continuous path. The WFS returns legs in
 // arbitrary order; the next leg is found by chaining the begin/end node ids,
 // but its coordinate direction is decided geometrically (the data does not
@@ -78,31 +75,14 @@ function stitchSegments(segments: Segment[]): Coordinate[] {
 			// the geometrically nearest unused leg, not an arbitrary one, so the
 			// gap stays a short jump instead of a map-crossing line.
 			const tail = path[path.length - 1];
-			let best = 0;
-			let bestDistance = Number.POSITIVE_INFINITY;
-			let bestReversed = false;
-			if (tail) {
-				for (let i = 0; i < unused.length; i++) {
-					const candidate = unused[i];
-					const head = candidate?.coords[0];
-					const last = candidate?.coords[candidate.coords.length - 1];
-					if (!head || !last) continue;
-					const headDistance = squaredDistance(tail, head);
-					const lastDistance = squaredDistance(tail, last);
-					if (headDistance < bestDistance) {
-						bestDistance = headDistance;
-						best = i;
-						bestReversed = false;
-					}
-					if (lastDistance < bestDistance) {
-						bestDistance = lastDistance;
-						best = i;
-						bestReversed = true;
-					}
-				}
-			}
-			index = best;
-			nextCursorIsEnd = !bestReversed;
+			const nearest = tail
+				? nearestEndpoint(
+						tail,
+						unused.map((s) => s.coords),
+					)
+				: { index: 0, reversed: false };
+			index = nearest.index;
+			nextCursorIsEnd = !nearest.reversed;
 		}
 		const segment = unused.splice(index, 1)[0];
 		if (!segment) break;
@@ -110,9 +90,7 @@ function stitchSegments(segments: Segment[]): Coordinate[] {
 		// Orient by geometry: the end nearer the current path tail goes first.
 		let coords = segment.coords;
 		const tail = path[path.length - 1];
-		const head = coords[0];
-		const last = coords[coords.length - 1];
-		if (tail && head && last && squaredDistance(tail, last) < squaredDistance(tail, head)) {
+		if (tail && nearestEndpoint(tail, [coords]).reversed) {
 			coords = [...coords].reverse();
 		}
 		// Drop the duplicated joint coordinate on connected legs.
