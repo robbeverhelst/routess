@@ -9,6 +9,7 @@ import { Collection } from "../entities/collection.entity";
 import { Route } from "../entities/route.entity";
 import type { User } from "../entities/user.entity";
 import { EntitlementsService } from "../entitlements/entitlements.service";
+import { asViewer } from "../routes/route-access";
 import { toRouteResponseDto } from "../routes/route.mapper";
 import { toPublicUserDto } from "../users/user.mapper";
 import type { CollectionDetailResponseDto, CollectionResponseDto } from "./dto/collection-response.dto";
@@ -60,11 +61,15 @@ export class CollectionsService {
 		};
 	}
 
-	private toDetailResponseDto(collection: Collection, isOwner: boolean): CollectionDetailResponseDto {
+	private toDetailResponseDto(collection: Collection, viewerId: number | null): CollectionDetailResponseDto {
+		const isOwner = viewerId !== null && collection.user.id === viewerId;
 		const routes = this.visibleRoutes(collection, isOwner);
 		return {
 			...this.toResponseDto(collection, isOwner),
-			routes: routes.map((r) => toRouteResponseDto(r, this.config.analytics.salt)),
+			// A Collection holds only its owner's Routes. A stranger gets the
+			// stranger shape: an unlisted member is readable through the
+			// Collection, but its own share token is not handed out (ADR 0027).
+			routes: routes.map((r) => toRouteResponseDto(r, asViewer(viewerId), this.config.analytics.salt)),
 		};
 	}
 
@@ -108,7 +113,7 @@ export class CollectionsService {
 		if (!isOwner && collection.visibility !== "public") {
 			throw new NotFoundException(`Collection with ID ${id} not found`);
 		}
-		return this.toDetailResponseDto(collection, isOwner);
+		return this.toDetailResponseDto(collection, viewerId);
 	}
 
 	// Share-link lookup: serves public and unlisted collections to anyone
@@ -121,8 +126,7 @@ export class CollectionsService {
 		if (!collection || collection.visibility === "private") {
 			throw new NotFoundException("Collection not found");
 		}
-		const isOwner = viewerId !== null && collection.user.id === viewerId;
-		return this.toDetailResponseDto(collection, isOwner);
+		return this.toDetailResponseDto(collection, viewerId);
 	}
 
 	async update(id: number, dto: UpdateCollectionDto, userId: number): Promise<CollectionResponseDto> {
@@ -171,7 +175,7 @@ export class CollectionsService {
 		});
 		await this.em.persist(collection).flush();
 		await this.em.populate(collection, ["routes.route.user"]);
-		return this.toDetailResponseDto(collection, true);
+		return this.toDetailResponseDto(collection, userId);
 	}
 
 	private async findOwnedOrFail(id: number, userId: number): Promise<Collection> {

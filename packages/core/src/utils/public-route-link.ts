@@ -10,7 +10,9 @@ export interface LinkableRoute {
 	id: number;
 	name: string;
 	visibility: RouteVisibility;
-	shareToken: string;
+	// Absent when the API served the stranger shape of a Route read by id;
+	// that only happens for public Routes, whose link never needs it.
+	shareToken?: string | null;
 	distance?: number | null;
 	description?: string | null;
 	tags?: readonly string[] | null;
@@ -31,7 +33,8 @@ export interface PublicRouteLink {
 }
 
 /**
- * The link a stranger may follow, or null for a private Route.
+ * The link a stranger may follow, or null for a private Route (and for an
+ * unlisted one whose share token the caller was not given).
  * - public: ref is the id (canonical, SEO-friendly); indexable when the
  *   quality gate (`isRouteIndexable`) passes.
  * - unlisted: ref is the shareToken (ids are enumerable, so an id link would
@@ -46,6 +49,7 @@ export function publicRouteLink(route: LinkableRoute): PublicRouteLink | null {
 				indexable: isRouteIndexable(route),
 			};
 		case "unlisted":
+			if (!route.shareToken) return null;
 			return {
 				ref: route.shareToken,
 				slugId: buildRouteSlugId(route.name, route.shareToken),

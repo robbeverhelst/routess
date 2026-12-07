@@ -21,8 +21,9 @@ export interface PublicRoute {
 	elevationGain?: number;
 	updatedAt: string;
 	// Unguessable handle for share links; unlisted routes are only reachable
-	// anonymously via this token (numeric ids are public-only).
-	shareToken: string;
+	// anonymously via this token (numeric ids are public-only). Absent on a
+	// public Route read by id (the API's stranger shape).
+	shareToken?: string;
 	user?: { name: string; handle: string };
 	// Set when the route was forked from an ExternalRoute (ADR 0035).
 	forkedFrom?: { externalRouteId: number; license?: string; attribution?: string } | null;

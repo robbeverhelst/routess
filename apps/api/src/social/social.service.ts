@@ -217,7 +217,7 @@ export class SocialService {
 		}
 		// A copy is a saved Route, so it counts toward the free cap (ADR 0039).
 		const copy = await this.writer.create(userId, { kind: "copy", source });
-		return toRouteResponseDto(copy, this.config.analytics.salt);
+		return toRouteResponseDto(copy, { id: userId }, this.config.analytics.salt);
 	}
 
 	// The Notification list is a derived view (CONTEXT.md "Notification"):

@@ -67,8 +67,8 @@ export class RouteResponseDto {
 	@ApiProperty({ type: [String] })
 	tags!: string[];
 
-	@ApiProperty({ description: "Whether the owner marked this route as a favourite" })
-	favourite!: boolean;
+	@ApiPropertyOptional({ description: "Whether the owner marked this route as a favourite. Owner only." })
+	favourite?: boolean;
 
 	@ApiProperty({
 		type: [WaypointResponseDto],
@@ -145,7 +145,7 @@ export class RouteResponseDto {
 			"Unguessable 32-hex handle for share links. Unlisted routes are only reachable anonymously via this token.",
 		example: "9f86d081884c7d659a2feaa0c55ad015",
 	})
-	shareToken!: string;
+	shareToken?: string;
 
 	@ApiProperty({
 		type: PublicUserDto,
