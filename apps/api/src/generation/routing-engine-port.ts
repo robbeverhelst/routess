@@ -87,7 +87,7 @@ export class RoutingEnginePort implements RoutingPort {
 				shape: { polyline: shape },
 				costing: this.costing,
 				match: "walk-or-snap",
-				attributes: ["wayId", "surface", "length", "headings", "shapeIndices", "bicycleNetwork", "roadClass"],
+				attributes: ["wayId", "surface", "length", "headings", "shapeIndices", "bicycleNetwork", "traffic"],
 			},
 			"generation",
 		);
@@ -109,7 +109,7 @@ export class RoutingEnginePort implements RoutingPort {
 			endHeadingDeg: edge.endHeadingDeg,
 			midpoint: midpointOf(edge),
 			onBikeNetwork: edge.onBikeNetwork === true,
-			roadClass: edge.roadClass,
+			traffic: edge.traffic,
 		}));
 	}
 }

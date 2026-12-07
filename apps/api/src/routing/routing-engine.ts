@@ -1,5 +1,5 @@
 import { HttpException, HttpStatus } from "@nestjs/common";
-import type { Coordinate, SurfaceBucket, ValhallaCostingRequest } from "@routess/core";
+import type { Coordinate, SurfaceBucket, TrafficClass, ValhallaCostingRequest } from "@routess/core";
 
 // The one seam between Routess and its routing engine. Callers speak in
 // points, costings and domain-shaped results; the adapter behind it owns the
@@ -63,8 +63,7 @@ export interface EngineRoute {
 	locations: SnappedLocation[];
 }
 
-export type EdgeAttribute =
-	"wayId" | "surface" | "length" | "headings" | "shapeIndices" | "bicycleNetwork" | "roadClass";
+export type EdgeAttribute = "wayId" | "surface" | "length" | "headings" | "shapeIndices" | "bicycleNetwork" | "traffic";
 
 export interface EdgeTraceRequest {
 	/** Recorded points, or a polyline6 shape the engine produced itself. */
@@ -90,7 +89,8 @@ export interface TracedEdge {
 	beginShapeIndex?: number;
 	endShapeIndex?: number;
 	onBikeNetwork?: boolean;
-	roadClass?: string;
+	/** Motor traffic on the edge's road, classified by the adapter; set when `traffic` was requested and known. */
+	traffic?: TrafficClass;
 }
 
 export interface EdgeTrace {

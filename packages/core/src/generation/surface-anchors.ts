@@ -1,4 +1,4 @@
-import { bucketFromValhallaSurface, bucketMatchesPreference } from "../routing/surface";
+import { bucketMatchesPreference, UNKNOWN_SURFACE_BUCKET } from "../routing/surface";
 import type { SurfaceType } from "../routing/types";
 import type { Coordinate } from "../types";
 import { haversineDistance } from "../utils/geospatial";
@@ -84,7 +84,7 @@ export function collectSurfaceAnchors(
 			run = [];
 		};
 		for (const edge of candidate.edges) {
-			if (edge.midpoint && bucketMatchesPreference(bucketFromValhallaSurface(edge.surface), pref)) {
+			if (edge.midpoint && bucketMatchesPreference(edge.surface ?? UNKNOWN_SURFACE_BUCKET, pref)) {
 				run.push({ lengthKm: edge.lengthKm, midpoint: edge.midpoint });
 			} else {
 				flush();

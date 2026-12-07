@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { bucketFromValhallaSurface, type Coordinate, decodePolyline6 } from "@routess/core";
+import { bucketFromValhallaSurface, type Coordinate, decodePolyline6, type TrafficClass } from "@routess/core";
 
 import { CacheService } from "../cache/cache.service";
 import {
@@ -39,7 +39,7 @@ const VALHALLA_EDGE_ATTRIBUTES: Record<EdgeAttribute, string[]> = {
 	headings: ["edge.begin_heading", "edge.end_heading"],
 	shapeIndices: ["edge.begin_shape_index", "edge.end_shape_index"],
 	bicycleNetwork: ["edge.bicycle_network"],
-	roadClass: ["edge.road_class"],
+	traffic: ["edge.road_class"],
 };
 const EDGE_ATTRIBUTE_ORDER = Object.keys(VALHALLA_EDGE_ATTRIBUTES) as EdgeAttribute[];
 
@@ -83,8 +83,9 @@ interface ValhallaTraceEdge {
 // What the trace cache holds: the response in the adapter's names, with the
 // provider's raw labels. Classification runs after the cache, so entries
 // written before it stay readable under the same key version.
-interface CachedTraceEdge extends Omit<TracedEdge, "surface" | "osmSurface"> {
+interface CachedTraceEdge extends Omit<TracedEdge, "surface" | "osmSurface" | "traffic"> {
 	surface?: string;
+	roadClass?: string;
 }
 
 interface CachedEdgeTrace {
@@ -112,14 +113,25 @@ interface ValhallaIsochroneResponse {
 	}[];
 }
 
-// Valhalla's surface labels end here: a traced edge leaves the adapter with
-// its SurfaceBucket (an edge the provider gave no surface classifies as
-// unpaved, core's cautious default). The raw label rides along only for the
-// trace-attributes proxy.
+// Valhalla road classes that carry enough motor traffic to count against
+// Quietness. Every other class (tertiary, residential, service, …) is quiet.
+const VALHALLA_ROAD_CLASS_TRAFFIC: Record<string, TrafficClass> = {
+	motorway: "busy",
+	trunk: "busy",
+	primary: "busy",
+	secondary: "moderate",
+};
+
+// Valhalla's edge labels end here: a traced edge leaves the adapter with its
+// SurfaceBucket (an edge the provider gave no surface classifies as unpaved,
+// core's cautious default) and its TrafficClass. The raw surface label rides
+// along only for the trace-attributes proxy.
 function classifyTraceEdge(edge: CachedTraceEdge, requested: ReadonlySet<EdgeAttribute>): TracedEdge {
-	const { surface, ...rest } = edge;
-	if (!requested.has("surface") && surface === undefined) return rest;
-	return { ...rest, surface: bucketFromValhallaSurface(surface), osmSurface: surface };
+	const { surface, roadClass, ...rest } = edge;
+	const traffic = roadClass === undefined ? undefined : (VALHALLA_ROAD_CLASS_TRAFFIC[roadClass] ?? "quiet");
+	const classified: TracedEdge = traffic === undefined ? rest : { ...rest, traffic };
+	if (!requested.has("surface") && surface === undefined) return classified;
+	return { ...classified, surface: bucketFromValhallaSurface(surface), osmSurface: surface };
 }
 
 @Injectable()
