@@ -1,5 +1,5 @@
-import { bucketFromValhallaSurface, surfaceMismatchFraction } from "../routing/surface";
-import type { SurfaceBucket, SurfaceType } from "../routing/types";
+import { surfaceMismatchFraction, UNKNOWN_SURFACE_BUCKET } from "../routing/surface";
+import type { SurfaceBucket, SurfaceType, TrafficClass } from "../routing/types";
 import type { Coordinate } from "../types";
 import type { CandidateEdge, CandidateScore, RoutedCandidate } from "./types";
 
@@ -41,12 +41,11 @@ export const NETWORK_FIT_WEIGHT = 0.2;
 // only place left to prefer the quiet parallel road is candidate scoring.
 export const QUIETNESS_WEIGHT = 0.1;
 
-/** How "busy" each Valhalla road class counts toward the Quietness penalty. */
-const BUSY_ROAD_WEIGHT: Record<string, number> = {
-	motorway: 1,
-	trunk: 1,
-	primary: 1,
-	secondary: 0.5,
+/** How much each TrafficClass counts toward the Quietness penalty. */
+export const TRAFFIC_WEIGHT: Record<TrafficClass, number> = {
+	busy: 1,
+	moderate: 0.5,
+	quiet: 0,
 };
 
 /** 1 = entirely on quiet roads; 0 = entirely on trunk/primary roads. */
@@ -55,7 +54,7 @@ export function quietnessFraction(edges: CandidateEdge[]): number {
 	let busyKm = 0;
 	for (const edge of edges) {
 		totalKm += edge.lengthKm;
-		busyKm += edge.lengthKm * (BUSY_ROAD_WEIGHT[edge.roadClass ?? ""] ?? 0);
+		busyKm += edge.lengthKm * TRAFFIC_WEIGHT[edge.traffic ?? "quiet"];
 	}
 	return totalKm <= 0 ? 1 : 1 - Math.min(1, busyKm / totalKm);
 }
@@ -167,7 +166,7 @@ export function surfaceFitScore(metersByBucket: Record<SurfaceBucket, number>, p
 export function surfaceMeters(edges: CandidateEdge[]): Record<SurfaceBucket, number> {
 	const metersByBucket: Record<SurfaceBucket, number> = { paved: 0, compacted: 0, unpaved: 0, path: 0 };
 	for (const edge of edges) {
-		metersByBucket[bucketFromValhallaSurface(edge.surface)] += edge.lengthKm * 1000;
+		metersByBucket[edge.surface ?? UNKNOWN_SURFACE_BUCKET] += edge.lengthKm * 1000;
 	}
 	return metersByBucket;
 }

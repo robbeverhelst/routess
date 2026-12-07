@@ -289,7 +289,8 @@ describe("runGeneration", () => {
 
 		it("is skipped when the preference is already well met", async () => {
 			const port = new FakeRoutingPort();
-			port.traceHandler = (n) => new FakeRoutingPort().traceHandler(n).map((e) => ({ ...e, surface: "gravel" }));
+			port.traceHandler = (n) =>
+				new FakeRoutingPort().traceHandler(n).map((e) => ({ ...e, surface: "unpaved" as const }));
 			const outcome = await runGeneration(UNPAVED, INACTIVE_ANCHORS, port);
 			expect(outcome.tactics).toEqual(["fan"]);
 			expect(port.calls.filter((c) => c === "locate")).toHaveLength(1);

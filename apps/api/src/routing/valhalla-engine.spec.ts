@@ -157,7 +157,7 @@ describe("ValhallaEngine.traceEdges", () => {
 			shape: { polyline: "route-shape" },
 			costing: BIKE,
 			match: "walk-or-snap",
-			attributes: ["roadClass", "shapeIndices", "wayId", "bicycleNetwork"],
+			attributes: ["traffic", "shapeIndices", "wayId", "bicycleNetwork"],
 		});
 
 		expect(captured[0].path).toBe("/trace_attributes");
@@ -188,7 +188,7 @@ describe("ValhallaEngine.traceEdges", () => {
 			endShapeIndex: 3,
 			onBikeNetwork: true,
 		});
-		expect(trace.edges[1]).toMatchObject({ wayId: 8, onBikeNetwork: false, roadClass: "residential" });
+		expect(trace.edges[1]).toMatchObject({ wayId: 8, onBikeNetwork: false, traffic: "quiet" });
 		expect(trace.edges[2].onBikeNetwork).toBeUndefined();
 	});
 
@@ -222,6 +222,35 @@ describe("ValhallaEngine.traceEdges", () => {
 			"some_new_label",
 			undefined,
 		]);
+	});
+
+	it("classifies traffic here: Valhalla's road classes leave the adapter as TrafficClasses", async () => {
+		stubFetch(() =>
+			json({
+				edges: ["motorway", "trunk", "primary", "secondary", "tertiary", "residential", "service_other"]
+					.map((road_class) => ({ road_class }))
+					.concat([{} as { road_class: string }]),
+			}),
+		);
+
+		const trace = await makeEngine().traceEdges({
+			shape: { polyline: "p" },
+			costing: BIKE,
+			match: "walk-or-snap",
+			attributes: ["traffic"],
+		});
+
+		expect(trace.edges.map((e) => e.traffic)).toEqual([
+			"busy",
+			"busy",
+			"busy",
+			"moderate",
+			"quiet",
+			"quiet",
+			"quiet",
+			undefined,
+		]);
+		expect(trace.edges[0]).not.toHaveProperty("roadClass");
 	});
 
 	it("leaves surface unset when it was neither requested nor returned", async () => {

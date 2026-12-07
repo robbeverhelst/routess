@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import type { SurfaceBucket } from "../routing/types";
 import type { Coordinate } from "../types";
 import { haversineDistance } from "../utils/geospatial";
 import { destinationPoint } from "./fan";
@@ -8,7 +9,7 @@ import type { CandidateEdge } from "./types";
 
 const GHENT: Coordinate = [3.7174, 51.0543];
 
-const edge = (surface: string, lengthKm: number, midpoint?: Coordinate): CandidateEdge => ({
+const edge = (surface: SurfaceBucket, lengthKm: number, midpoint?: Coordinate): CandidateEdge => ({
 	surface,
 	lengthKm,
 	midpoint,
@@ -20,9 +21,9 @@ describe("collectSurfaceAnchors", () => {
 	it("collapses a matching run into one anchor at its halfway edge", () => {
 		const edges = [
 			edge("paved", 2, at(90, 2)),
-			edge("gravel", 1, at(90, 3.5)),
-			edge("dirt", 1, at(90, 4.5)),
-			edge("gravel", 1, at(90, 5.5)),
+			edge("unpaved", 1, at(90, 3.5)),
+			edge("unpaved", 1, at(90, 4.5)),
+			edge("unpaved", 1, at(90, 5.5)),
 			edge("paved", 2, at(90, 7)),
 		];
 		const anchors = collectSurfaceAnchors([{ edges }], "unpaved", GHENT, 30);
@@ -32,35 +33,35 @@ describe("collectSurfaceAnchors", () => {
 	});
 
 	it("drops runs shorter than the minimum", () => {
-		const edges = [edge("paved", 5, at(90, 2)), edge("gravel", 0.2, at(90, 4)), edge("paved", 5, at(90, 6))];
+		const edges = [edge("paved", 5, at(90, 2)), edge("unpaved", 0.2, at(90, 4)), edge("paved", 5, at(90, 6))];
 		expect(collectSurfaceAnchors([{ edges }], "unpaved", GHENT, 30)).toHaveLength(0);
 	});
 
 	it("ignores matching edges without a midpoint", () => {
-		const edges = [edge("gravel", 2, undefined)];
+		const edges = [edge("unpaved", 2, undefined)];
 		expect(collectSurfaceAnchors([{ edges }], "unpaved", GHENT, 30)).toHaveLength(0);
 	});
 
 	it("dedupes runs from different candidates at the same place, keeping the longest", () => {
-		const a = [edge("gravel", 3, at(90, 4))];
-		const b = [edge("gravel", 2, at(90, 4.1))];
+		const a = [edge("unpaved", 3, at(90, 4))];
+		const b = [edge("unpaved", 2, at(90, 4.1))];
 		const anchors = collectSurfaceAnchors([{ edges: a }, { edges: b }], "unpaved", GHENT, 30);
 		expect(anchors).toHaveLength(1);
 		expect(anchors[0].lengthKm).toBe(3);
 	});
 
 	it("filters runs the loop cannot plausibly visit (too close or too far)", () => {
-		const edges = [edge("gravel", 1, at(90, 0.2)), edge("paved", 1, at(90, 1)), edge("gravel", 1, at(90, 15))];
+		const edges = [edge("unpaved", 1, at(90, 0.2)), edge("paved", 1, at(90, 1)), edge("unpaved", 1, at(90, 15))];
 		expect(collectSurfaceAnchors([{ edges }], "unpaved", GHENT, 30)).toHaveLength(0);
 	});
 
 	it("returns anchors longest-first", () => {
 		const edges = [
-			edge("gravel", 1, at(0, 4)),
+			edge("unpaved", 1, at(0, 4)),
 			edge("paved", 1, at(45, 4)),
-			edge("gravel", 3, at(90, 4)),
+			edge("unpaved", 3, at(90, 4)),
 			edge("paved", 1, at(135, 4)),
-			edge("gravel", 2, at(180, 4)),
+			edge("unpaved", 2, at(180, 4)),
 		];
 		const anchors = collectSurfaceAnchors([{ edges }], "unpaved", GHENT, 30);
 		expect(anchors.map((a) => a.lengthKm)).toEqual([3, 2, 1]);

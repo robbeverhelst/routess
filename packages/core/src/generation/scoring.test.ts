@@ -9,6 +9,7 @@ import {
 	generationScoreWeights,
 	overlapFraction,
 	QUIETNESS_WEIGHT,
+	quietnessFraction,
 	scoreCandidate,
 	shapeCompactness,
 	STRICT_SURFACE_SCORE_WEIGHTS,
@@ -159,15 +160,30 @@ describe("surfaceFitScore", () => {
 	});
 });
 
+describe("quietnessFraction", () => {
+	it("weighs busy roads fully, moderate ones half and quiet or unclassified ones not at all", () => {
+		expect(
+			quietnessFraction([
+				{ lengthKm: 1, traffic: "busy" },
+				{ lengthKm: 1, traffic: "moderate" },
+				{ lengthKm: 1, traffic: "quiet" },
+				{ lengthKm: 1 },
+			]),
+		).toBeCloseTo(1 - 1.5 / 4, 10);
+		expect(quietnessFraction([])).toBe(1);
+	});
+});
+
 describe("surfaceMeters", () => {
 	it("sums edge lengths in meters per surface bucket", () => {
 		expect(
 			surfaceMeters([
 				{ lengthKm: 1.5, surface: "paved" },
-				{ lengthKm: 0.5, surface: "gravel" },
-				{ lengthKm: 0.25, surface: "paved_smooth" },
+				{ lengthKm: 0.5, surface: "unpaved" },
+				{ lengthKm: 0.25, surface: "paved" },
+				{ lengthKm: 0.1 },
 			]),
-		).toEqual(meters({ paved: 1750, unpaved: 500 }));
+		).toEqual(meters({ paved: 1750, unpaved: 600 }));
 		expect(surfaceMeters([])).toEqual(meters({}));
 	});
 });
@@ -205,15 +221,15 @@ describe("scoreCandidate", () => {
 		const busy: RoutedCandidate = {
 			...candidate,
 			edges: [
-				{ wayId: 1, lengthKm: 20, surface: "paved", roadClass: "primary" },
-				{ wayId: 2, lengthKm: 20, surface: "paved", roadClass: "residential" },
+				{ wayId: 1, lengthKm: 20, surface: "paved", traffic: "busy" },
+				{ wayId: 2, lengthKm: 20, surface: "paved", traffic: "quiet" },
 			],
 		};
 		const quiet: RoutedCandidate = {
 			...candidate,
 			edges: [
-				{ wayId: 1, lengthKm: 20, surface: "paved", roadClass: "residential" },
-				{ wayId: 2, lengthKm: 20, surface: "paved", roadClass: "tertiary" },
+				{ wayId: 1, lengthKm: 20, surface: "paved", traffic: "quiet" },
+				{ wayId: 2, lengthKm: 20, surface: "paved" },
 			],
 		};
 		const busyScore = scoreCandidate(busy, 40, "mixed");
@@ -243,7 +259,7 @@ describe("scoreCandidate", () => {
 				...candidate,
 				distanceKm: 45,
 				edges: [
-					{ wayId: 1, lengthKm: 36, surface: "gravel" },
+					{ wayId: 1, lengthKm: 36, surface: "unpaved" },
 					{ wayId: 2, lengthKm: 9, surface: "paved" },
 				],
 			},
@@ -254,7 +270,7 @@ describe("scoreCandidate", () => {
 			{
 				...candidate,
 				edges: [
-					{ wayId: 1, lengthKm: 16, surface: "gravel" },
+					{ wayId: 1, lengthKm: 16, surface: "unpaved" },
 					{ wayId: 2, lengthKm: 24, surface: "paved" },
 				],
 			},

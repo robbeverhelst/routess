@@ -1,4 +1,4 @@
-import type { RoutingPreferences, SurfaceBucket } from "../routing/types";
+import type { RoutingPreferences, SurfaceBucket, TrafficClass } from "../routing/types";
 import type { Coordinate, RouteActivity } from "../types";
 
 // RouteGeneration vocabulary (see CONTEXT.md and ADR-0029). The pipeline is
@@ -72,7 +72,8 @@ export interface CandidatePlan {
 export interface CandidateEdge {
 	wayId?: number;
 	lengthKm: number;
-	surface?: string;
+	/** Unset when the engine did not classify it; reads as UNKNOWN_SURFACE_BUCKET. */
+	surface?: SurfaceBucket;
 	/** Travel direction at the edge ends; lets overlap detect U-turns within one way. */
 	beginHeadingDeg?: number;
 	endHeadingDeg?: number;
@@ -80,8 +81,8 @@ export interface CandidateEdge {
 	midpoint?: Coordinate;
 	/** Edge is part of a signed cycle network (Valhalla `bicycle_network`). */
 	onBikeNetwork?: boolean;
-	/** Valhalla road class ("primary", "residential", …) for Quietness. */
-	roadClass?: string;
+	/** Motor traffic on the edge's road, for Quietness; unset counts as quiet. */
+	traffic?: TrafficClass;
 }
 
 /** A candidate after routing + map matching, before scoring. */
