@@ -18,6 +18,7 @@ import {
 } from "../telemetry/domain-events";
 import { generateUniqueHandle, isHandleUniqueViolation } from "../users/handle.util";
 import { toUserResponseDto } from "../users/user.mapper";
+import { AccountLifecycle } from "./account-lifecycle";
 import type { AuthResponseDto, GoogleAuthDto } from "./dto";
 import { GOOGLE_IDENTITY_VERIFIER, type GoogleIdentity, type GoogleIdentityVerifier } from "./google-identity-verifier";
 import { SessionService } from "./session.service";
@@ -34,6 +35,7 @@ export class AuthService {
 		private readonly googleIdentityVerifier: GoogleIdentityVerifier,
 		private readonly events: EventEmitter2,
 		private sessionService: SessionService,
+		private readonly accountLifecycle: AccountLifecycle,
 		@Inject(APP_CONFIG)
 		private readonly config: AppConfig,
 	) {}
@@ -104,7 +106,7 @@ export class AuthService {
 			// so JWT works. Frontend reads deletionStatus and shows cancel screen.
 			const isPendingHardDelete = user.deletionStatus === "pending_hard_delete";
 			if (user.deletedAt && !isPendingHardDelete) {
-				await this.undeleteUser(user.id);
+				await this.accountLifecycle.undelete(user.id);
 				user.deletedAt = undefined;
 				mutated = true;
 				this.events.emit(USER_UNDELETED, { userId: user.id } satisfies UserUndeletedEvent);
@@ -193,13 +195,6 @@ export class AuthService {
 			provider: "google",
 			result,
 		} satisfies AuthLoginAttemptedEvent);
-	}
-
-	private async undeleteUser(userId: number): Promise<void> {
-		await this.entityManager.getConnection().execute(`update "user" set "deleted_at" = null where "id" = ?`, [userId]);
-		await this.entityManager
-			.getConnection()
-			.execute(`update "route" set "deleted_at" = null where "user_id" = ?`, [userId]);
 	}
 
 	async logout(jti: string): Promise<void> {

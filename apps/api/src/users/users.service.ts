@@ -6,6 +6,7 @@ import { Cron, CronExpression } from "@nestjs/schedule";
 import { isValidHandle, mergeUserPreferences } from "@routess/core";
 
 import { AnalyticsErasureService } from "../analytics/analytics-erasure.service";
+import { AccountLifecycle } from "../auth/account-lifecycle";
 import { SessionService } from "../auth/session.service";
 import { Route } from "../entities/route.entity";
 import { User } from "../entities/user.entity";
@@ -28,6 +29,7 @@ export class UsersService {
 		private readonly em: EntityManager,
 		private readonly sessionService: SessionService,
 		private readonly analyticsErasure: AnalyticsErasureService,
+		private readonly accountLifecycle: AccountLifecycle,
 	) {}
 
 	async findOne(id: number): Promise<User> {
@@ -106,23 +108,9 @@ export class UsersService {
 		await this.sessionService.invalidateUserSessions(id);
 	}
 
-	// Cancel a pending self-deletion. Restores the user (clears deletedAt and
-	// deletionStatus) and un-soft-deletes their routes. No-op if the user is not
-	// in a pending state.
+	// Cancel a pending self-deletion (ADR 0017); see AccountLifecycle.
 	async cancelDeletion(id: number): Promise<User> {
-		const user = await this.userRepository.findOne({ id }, { filters: { softDelete: false } });
-		if (!user) {
-			throw new NotFoundException(`User with ID ${id} not found`);
-		}
-		if (user.deletionStatus !== "pending_hard_delete") {
-			return user;
-		}
-		user.deletedAt = undefined;
-		user.deletionStatus = "active";
-		user.deletionRequestedAt = undefined;
-		await this.em.persist(user).flush();
-		await this.em.getConnection().execute(`update "route" set "deleted_at" = null where "user_id" = ?`, [id]);
-		return user;
+		return this.accountLifecycle.cancelErasure(id);
 	}
 
 	@Cron(CronExpression.EVERY_DAY_AT_3AM)
