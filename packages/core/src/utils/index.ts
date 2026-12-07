@@ -5,6 +5,6 @@ export * from "./indexability";
 export * from "./internal-request";
 export * from "./polyline6";
 export * from "./public-route-link";
-export * from "./routeGeneration";
+export * from "./waypointSelection";
 export * from "./slug";
 export * from "./staticMapPreview";
