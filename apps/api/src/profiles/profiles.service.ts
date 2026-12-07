@@ -1,13 +1,10 @@
 import type { EntityRepository } from "@mikro-orm/core";
 import { InjectRepository } from "@mikro-orm/nestjs";
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { INDEXABLE_MIN_DISTANCE_METERS, isRouteIndexable } from "@routess/core";
 
 import { Follow } from "../entities/follow.entity";
-import { Route } from "../entities/route.entity";
 import { User } from "../entities/user.entity";
 import { RouteLibraryService } from "../route-library/route-library.service";
-import { visibleTo } from "../routes/route-access";
 import { toProfileRouteDto } from "../routes/route.mapper";
 import type { ProfileResponseDto } from "./dto/profile-response.dto";
 
@@ -20,8 +17,6 @@ export class ProfilesService {
 	constructor(
 		@InjectRepository(User)
 		private readonly userRepository: EntityRepository<User>,
-		@InjectRepository(Route)
-		private readonly routeRepository: EntityRepository<Route>,
 		@InjectRepository(Follow)
 		private readonly followRepository: EntityRepository<Follow>,
 		private readonly routeLibrary: RouteLibraryService,
@@ -47,14 +42,9 @@ export class ProfilesService {
 				? null
 				: (await this.followRepository.count({ follower: viewerId, followee: user.id })) > 0;
 
-		// Indexable Profile gate (CONTEXT.md): >= 3 Indexable Routes. Counted
-		// over all public routes, not the listing window, so the page's
-		// noindex decision matches the sitemap gate (findIndexable).
-		const indexableCandidates = await this.routeRepository.find(
-			{ ...visibleTo(null), user: user.id, distance: { $gte: INDEXABLE_MIN_DISTANCE_METERS } },
-			{ fields: ["id", "name", "distance", "description", "tags", "visibility"] },
-		);
-		const indexableCount = indexableCandidates.filter((r) => isRouteIndexable(r)).length;
+		// Indexable Profile gate (CONTEXT.md): >= 3 Indexable Routes, counted
+		// the same way as the sitemap gate (findIndexable).
+		const indexableCount = await this.routeLibrary.indexableCountFor(user.id);
 
 		return {
 			handle: user.handle,
@@ -73,28 +63,10 @@ export class ProfilesService {
 		};
 	}
 
-	// Indexable Profiles for the landing sitemap: same in-memory gate strategy
-	// as RoutesService.findPublicListing (gate=indexable), grouped per owner.
+	// Indexable Profiles for the landing sitemap: owners with enough Indexable
+	// Routes, dated by their most recently changed one.
 	async findIndexable(): Promise<Array<{ handle: string; updatedAt: string }>> {
-		const candidates = await this.routeRepository.find(
-			{ ...visibleTo(null), distance: { $gte: INDEXABLE_MIN_DISTANCE_METERS } },
-			{
-				fields: ["id", "name", "distance", "description", "tags", "visibility", "updatedAt", "user"],
-				orderBy: { updatedAt: "DESC" },
-				limit: 5000,
-			},
-		);
-		const byOwner = new Map<number, { count: number; updatedAt: Date }>();
-		for (const route of candidates) {
-			if (!isRouteIndexable(route)) continue;
-			const ownerId = route.user.id;
-			const entry = byOwner.get(ownerId);
-			if (entry) {
-				entry.count += 1;
-			} else {
-				byOwner.set(ownerId, { count: 1, updatedAt: route.updatedAt });
-			}
-		}
+		const byOwner = await this.routeLibrary.indexableOwners();
 		const ownerIds = [...byOwner.entries()]
 			.filter(([, v]) => v.count >= PROFILE_INDEXABLE_MIN_ROUTES)
 			.map(([id]) => id);

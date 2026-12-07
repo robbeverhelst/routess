@@ -4,15 +4,13 @@ import { Injectable } from "@nestjs/common";
 import {
 	externalRouteLink,
 	INDEXABLE_MIN_DISTANCE_METERS,
-	isRouteIndexable,
 	REGIONAL_HUB_MIN_INDEXABLE_ROUTES,
 	type RouteActivity,
 	toRouteSlug,
 } from "@routess/core";
 
 import { ExternalRoute } from "../entities/external-route.entity";
-import { Route } from "../entities/route.entity";
-import { visibleTo } from "../routes/route-access";
+import { RouteLibraryService } from "../route-library/route-library.service";
 import type { RegionalHubDto } from "./dto/regional-hub.dto";
 
 interface HubCandidate {
@@ -42,10 +40,9 @@ interface HubAccumulator {
 @Injectable()
 export class RegionalHubsService {
 	constructor(
-		@InjectRepository(Route)
-		private readonly routeRepository: EntityRepository<Route>,
 		@InjectRepository(ExternalRoute)
 		private readonly externalRouteRepository: EntityRepository<ExternalRoute>,
+		private readonly routeLibrary: RouteLibraryService,
 	) {}
 
 	async findHubs(activity: RouteActivity): Promise<RegionalHubDto[]> {
@@ -65,12 +62,10 @@ export class RegionalHubsService {
 			"updatedAt",
 		] as const;
 		// The in-memory window is acceptable while the indexable corpus is
-		// small, matching findPublicListing's gate=indexable path.
+		// small, matching findPublicListing's gate=indexable path. Routes come
+		// through the read model already past the Indexable gate.
 		const [routes, externals] = await Promise.all([
-			this.routeRepository.find({ ...prefilter, ...visibleTo(null) } as FilterQuery<Route>, {
-				fields: [...fields, "visibility"],
-				limit: 5000,
-			}),
+			this.routeLibrary.indexableWithPlace(activity),
 			this.externalRouteRepository.find(prefilter as FilterQuery<ExternalRoute>, { fields, limit: 5000 }),
 		]);
 
@@ -97,7 +92,7 @@ export class RegionalHubsService {
 			if (candidate.updatedAt > entry.lastModified) entry.lastModified = candidate.updatedAt;
 		};
 
-		for (const route of routes) accumulate(route as HubCandidate, isRouteIndexable(route));
+		for (const route of routes) accumulate(route as HubCandidate, true);
 		for (const external of externals) accumulate(external as HubCandidate, externalRouteLink(external).indexable);
 
 		return [...hubs.entries()]

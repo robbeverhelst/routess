@@ -1,5 +1,6 @@
-import { EntityManager, type FindOptions } from "@mikro-orm/core";
+import { EntityManager, type FilterQuery, type FindOptions } from "@mikro-orm/core";
 import { Injectable } from "@nestjs/common";
+import { INDEXABLE_MIN_DISTANCE_METERS, isRouteIndexable, type RouteActivity } from "@routess/core";
 
 import { Route } from "../entities/route.entity";
 import { PUBLIC_ROUTE_SQL, visibleTo } from "../routes/route-access";
@@ -69,6 +70,28 @@ const PUBLIC_BY_OWNER: Record<PublicByOwnerView, FindOptions<Route, "user">> = {
 	browse: { populate: ["user"], orderBy: { createdAt: "DESC" }, limit: 100 },
 };
 
+// Columns isRouteIndexable reads, plus the id.
+const INDEXABLE_GATE_FIELDS = ["id", "name", "distance", "description", "tags", "visibility"] as const;
+
+// The in-memory window for the corpus-wide Indexable reads (Profile sitemap,
+// RegionalHubs). Acceptable while the Indexable corpus is small, matching
+// RoutesService.findPublicListing's gate=indexable path.
+const INDEXABLE_SCAN_LIMIT = 5000;
+
+// The columns, order and window of one Indexable read.
+interface IndexableScan {
+	fields: string[];
+	orderBy?: FindOptions<Route>["orderBy"];
+	limit?: number;
+}
+
+// A public Route that passed the Indexable gate, with what a RegionalHub
+// groups and dates it by.
+export type IndexablePlacedRoute = Pick<
+	Route,
+	"name" | "distance" | "description" | "tags" | "placeCity" | "placeRegion" | "placeCountryCode" | "updatedAt"
+>;
+
 @Injectable()
 export class RouteLibraryService {
 	constructor(private readonly em: EntityManager) {}
@@ -88,6 +111,80 @@ export class RouteLibraryService {
 	// never appear: being discoverable is what `public` means (ADR 0027).
 	publicByOwner(ownerId: number, view: PublicByOwnerView): Promise<Route[]> {
 		return this.em.find(Route, { ...visibleTo(null), user: ownerId }, PUBLIC_BY_OWNER[view]) as Promise<Route[]>;
+	}
+
+	// Indexable Routes (CONTEXT.md "Indexable"). SQL prefilters the cheap
+	// conditions (public, the quality-floor distance); the canonical gate,
+	// isRouteIndexable in @routess/core, decides in memory, so the API and
+	// the landing never disagree on what is Indexable.
+
+	// How many of the owner's Routes are Indexable, over all of them rather
+	// than any listing window, so the Profile page's noindex decision matches
+	// the sitemap (indexableOwners).
+	async indexableCountFor(ownerId: number): Promise<number> {
+		const candidates = await this.indexable({ user: ownerId }, { fields: [...INDEXABLE_GATE_FIELDS] });
+		return candidates.length;
+	}
+
+	// Every owner with Indexable Routes: how many, and when the most recent
+	// one changed. Reads the newest INDEXABLE_SCAN_LIMIT candidates, so an
+	// owner whose Routes all fall past the window is missing.
+	async indexableOwners(): Promise<Map<number, { count: number; updatedAt: Date }>> {
+		const candidates = await this.indexable(
+			{},
+			{
+				fields: [...INDEXABLE_GATE_FIELDS, "updatedAt", "user"],
+				orderBy: { updatedAt: "DESC" },
+				limit: INDEXABLE_SCAN_LIMIT,
+			},
+		);
+		const byOwner = new Map<number, { count: number; updatedAt: Date }>();
+		for (const route of candidates) {
+			const ownerId = route.user.id;
+			const entry = byOwner.get(ownerId);
+			if (entry) {
+				entry.count += 1;
+			} else {
+				byOwner.set(ownerId, { count: 1, updatedAt: route.updatedAt });
+			}
+		}
+		return byOwner;
+	}
+
+	// Indexable Routes of one activity that carry a Place, for the
+	// RegionalHubs (CONTEXT.md "RegionalHub"). Same INDEXABLE_SCAN_LIMIT
+	// window, unordered.
+	indexableWithPlace(activity: RouteActivity): Promise<IndexablePlacedRoute[]> {
+		return this.indexable(
+			{ activity, placeCity: { $ne: null } },
+			{
+				fields: [
+					"name",
+					"distance",
+					"description",
+					"tags",
+					"placeCity",
+					"placeRegion",
+					"placeCountryCode",
+					"updatedAt",
+					"visibility",
+				],
+				limit: INDEXABLE_SCAN_LIMIT,
+			},
+		);
+	}
+
+	private async indexable(where: FilterQuery<Route>, options: IndexableScan): Promise<Route[]> {
+		const candidates = await this.em.find(
+			Route,
+			{
+				...(where as object),
+				...visibleTo(null),
+				distance: { $gte: INDEXABLE_MIN_DISTANCE_METERS },
+			} as FilterQuery<Route>,
+			options as unknown as FindOptions<Route>,
+		);
+		return (candidates as Route[]).filter((route) => isRouteIndexable(route));
 	}
 
 	// How many Routes the owner has saved (the RouteLibrary's size). Pass the
