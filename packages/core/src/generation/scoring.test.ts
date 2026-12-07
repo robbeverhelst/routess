@@ -13,6 +13,7 @@ import {
 	shapeCompactness,
 	STRICT_SURFACE_SCORE_WEIGHTS,
 	surfaceFitScore,
+	surfaceMeters,
 } from "./scoring";
 import type { CandidateEdge, RoutedCandidate } from "./types";
 
@@ -158,6 +159,19 @@ describe("surfaceFitScore", () => {
 	});
 });
 
+describe("surfaceMeters", () => {
+	it("sums edge lengths in meters per surface bucket", () => {
+		expect(
+			surfaceMeters([
+				{ lengthKm: 1.5, surface: "paved" },
+				{ lengthKm: 0.5, surface: "gravel" },
+				{ lengthKm: 0.25, surface: "paved_smooth" },
+			]),
+		).toEqual(meters({ paved: 1750, unpaved: 500 }));
+		expect(surfaceMeters([])).toEqual(meters({}));
+	});
+});
+
 describe("scoreCandidate", () => {
 	const loopGeometry: Coordinate[] = [];
 	for (let deg = 0; deg < 360; deg += 10) {
@@ -176,7 +190,8 @@ describe("scoreCandidate", () => {
 	};
 
 	it("weights components per the preference-aware weights", () => {
-		const score = scoreCandidate(candidate, 40, "paved", meters({ paved: 40000 }));
+		const score = scoreCandidate(candidate, 40, "paved");
+		expect(score.surfaceFit).toBe(surfaceFitScore(surfaceMeters(candidate.edges), "paved"));
 		expect(score.overlap).toBe(0);
 		expect(score.distanceMatch).toBe(1);
 		expect(score.surfaceFit).toBe(1);
@@ -201,8 +216,8 @@ describe("scoreCandidate", () => {
 				{ wayId: 2, lengthKm: 20, surface: "paved", roadClass: "tertiary" },
 			],
 		};
-		const busyScore = scoreCandidate(busy, 40, "mixed", meters({ paved: 40000 }));
-		const quietScore = scoreCandidate(quiet, 40, "mixed", meters({ paved: 40000 }));
+		const busyScore = scoreCandidate(busy, 40, "mixed");
+		const quietScore = scoreCandidate(quiet, 40, "mixed");
 		expect(busyScore.quietness).toBeCloseTo(0.5);
 		expect(quietScore.quietness).toBe(1);
 		expect(quietScore.total).toBeGreaterThan(busyScore.total);
@@ -224,12 +239,28 @@ describe("scoreCandidate", () => {
 		// Same loop, but the gravelly version misses the distance band slightly;
 		// the strict surfaceFit weight must still put it on top.
 		const gravelly = scoreCandidate(
-			{ ...candidate, distanceKm: 45 },
+			{
+				...candidate,
+				distanceKm: 45,
+				edges: [
+					{ wayId: 1, lengthKm: 36, surface: "gravel" },
+					{ wayId: 2, lengthKm: 9, surface: "paved" },
+				],
+			},
 			40,
 			"unpaved",
-			meters({ unpaved: 36000, paved: 9000 }),
 		);
-		const mostlyPaved = scoreCandidate(candidate, 40, "unpaved", meters({ unpaved: 16000, paved: 24000 }));
+		const mostlyPaved = scoreCandidate(
+			{
+				...candidate,
+				edges: [
+					{ wayId: 1, lengthKm: 16, surface: "gravel" },
+					{ wayId: 2, lengthKm: 24, surface: "paved" },
+				],
+			},
+			40,
+			"unpaved",
+		);
 		expect(gravelly.total).toBeGreaterThan(mostlyPaved.total);
 	});
 
@@ -237,13 +268,13 @@ describe("scoreCandidate", () => {
 		const outAndBack: RoutedCandidate = {
 			...candidate,
 			edges: [
-				{ wayId: 1, lengthKm: 20 },
-				{ wayId: 2, lengthKm: 0.1 },
-				{ wayId: 1, lengthKm: 20 },
+				{ wayId: 1, lengthKm: 20, surface: "paved" },
+				{ wayId: 2, lengthKm: 0.1, surface: "paved" },
+				{ wayId: 1, lengthKm: 20, surface: "paved" },
 			],
 		};
-		const good = scoreCandidate(candidate, 40, "mixed", meters({ paved: 40000 }));
-		const bad = scoreCandidate(outAndBack, 40, "mixed", meters({ paved: 40000 }));
+		const good = scoreCandidate(candidate, 40, "mixed");
+		const bad = scoreCandidate(outAndBack, 40, "mixed");
 		expect(bad.total).toBeLessThan(good.total);
 		expect(bad.overlap).toBeGreaterThan(0.95);
 	});
