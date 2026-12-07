@@ -1,12 +1,14 @@
 import { EntityManager, EntityRepository } from "@mikro-orm/core";
 import { InjectRepository } from "@mikro-orm/nestjs";
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { buildRouteSlugId, INDEXABLE_MIN_DISTANCE_METERS, isRouteIndexable, publicRouteLink } from "@routess/core";
+import { INDEXABLE_MIN_DISTANCE_METERS, isRouteIndexable } from "@routess/core";
 
 import { Follow } from "../entities/follow.entity";
 import { Route } from "../entities/route.entity";
 import { User } from "../entities/user.entity";
-import type { ProfileResponseDto, ProfileRouteDto } from "./dto/profile-response.dto";
+import { PUBLIC_ROUTE_SQL, visibleTo } from "../routes/route-access";
+import { toProfileRouteDto } from "../routes/route.mapper";
+import type { ProfileResponseDto } from "./dto/profile-response.dto";
 
 const PROFILE_ROUTE_LIMIT = 50;
 // A Profile is Indexable when it has at least this many Indexable Routes
@@ -32,7 +34,7 @@ export class ProfilesService {
 		}
 
 		const publicRoutes = await this.routeRepository.find(
-			{ user: user.id, visibility: "public" },
+			{ ...visibleTo(null), user: user.id },
 			// id tiebreaker: publishedAt ties (backfill, bulk publishes) would
 			// otherwise make paging skip or repeat routes.
 			{ orderBy: { publishedAt: "desc nulls last", id: "DESC" }, limit: PROFILE_ROUTE_LIMIT },
@@ -45,7 +47,7 @@ export class ProfilesService {
 					coalesce(sum("distance"), 0)::float as distance,
 					coalesce(sum("elevation_gain"), 0)::float as elevation
 				from "route"
-				where "user_id" = ? and "visibility" = 'public' and "deleted_at" is null`,
+				where "user_id" = ? and ${PUBLIC_ROUTE_SQL} and "deleted_at" is null`,
 				[user.id],
 			) as Promise<Array<{ count: number; distance: number; elevation: number }>>,
 			this.followRepository.count({ followee: user.id }),
@@ -62,7 +64,7 @@ export class ProfilesService {
 		// over all public routes, not the listing window, so the page's
 		// noindex decision matches the sitemap gate (findIndexable).
 		const indexableCandidates = await this.routeRepository.find(
-			{ user: user.id, visibility: "public", distance: { $gte: INDEXABLE_MIN_DISTANCE_METERS } },
+			{ ...visibleTo(null), user: user.id, distance: { $gte: INDEXABLE_MIN_DISTANCE_METERS } },
 			{ fields: ["id", "name", "distance", "description", "tags", "visibility"] },
 		);
 		const indexableCount = indexableCandidates.filter((r) => isRouteIndexable(r)).length;
@@ -88,7 +90,7 @@ export class ProfilesService {
 	// as RoutesService.findPublicListing (gate=indexable), grouped per owner.
 	async findIndexable(): Promise<Array<{ handle: string; updatedAt: string }>> {
 		const candidates = await this.routeRepository.find(
-			{ visibility: "public", distance: { $gte: INDEXABLE_MIN_DISTANCE_METERS } },
+			{ ...visibleTo(null), distance: { $gte: INDEXABLE_MIN_DISTANCE_METERS } },
 			{
 				fields: ["id", "name", "distance", "description", "tags", "visibility", "updatedAt", "user"],
 				orderBy: { updatedAt: "DESC" },
@@ -117,21 +119,4 @@ export class ProfilesService {
 			return { handle: u.handle, updatedAt };
 		});
 	}
-}
-
-export function toProfileRouteDto(route: Route): ProfileRouteDto {
-	return {
-		id: route.id,
-		// Canonical share path segment (ADR 0025). Callers only pass public or
-		// unlisted Routes; a private one falls back to the token form, which
-		// the API refuses to serve.
-		slugId: publicRouteLink(route)?.slugId ?? buildRouteSlugId(route.name, route.shareToken),
-		name: route.name,
-		activity: route.activity ?? null,
-		distance: route.distance ?? null,
-		duration: route.duration ?? null,
-		elevationGain: route.elevationGain ?? null,
-		publishedAt: route.publishedAt ? route.publishedAt.toISOString() : null,
-		tags: route.tags,
-	};
 }

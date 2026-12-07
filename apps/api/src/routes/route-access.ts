@@ -1,4 +1,4 @@
-import { EntityRepository } from "@mikro-orm/core";
+import { EntityRepository, type FilterQuery } from "@mikro-orm/core";
 import { InjectRepository } from "@mikro-orm/nestjs";
 import { Injectable, NotFoundException } from "@nestjs/common";
 
@@ -35,6 +35,29 @@ export function mayReadRoute(route: RouteReadSubject, viewer: Viewer, by: "id" |
 	if (by === "token") return route.visibility !== "private";
 	const isOwner = viewer !== null && route.user.id === viewer.id;
 	return isOwner || route.visibility === "public";
+}
+
+// Query fragments for lists, the same rule as mayReadRoute in a form a query
+// can carry. Exported twice where raw SQL needs it, the way
+// entitlements/plan-status.ts keeps its SQL and resolver together.
+
+// What `viewer` may see when browsing: other people's public Routes, plus
+// everything they own. `visibleTo(null)` is the public-only filter every
+// listing, Profile, Feed and RegionalHub uses.
+export function visibleTo(viewer: null): { visibility: "public" };
+export function visibleTo(viewer: Viewer): FilterQuery<Route>;
+export function visibleTo(viewer: Viewer): FilterQuery<Route> {
+	if (viewer === null) return { visibility: "public" };
+	return { $or: [{ visibility: "public" }, { user: viewer.id }] };
+}
+
+// The raw-SQL twin of visibleTo(null), for queries over the "route" table.
+export const PUBLIC_ROUTE_SQL = `"visibility" = 'public'`;
+
+// What a link holder can still follow (share token, RouteShare inbox): any
+// Route but a private one. Flipping to private drops it from every such read.
+export function reachableByLink(): { visibility: { $ne: "private" } } {
+	return { visibility: { $ne: "private" } };
 }
 
 export interface RouteReadOptions {
