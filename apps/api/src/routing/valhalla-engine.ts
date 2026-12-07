@@ -204,7 +204,9 @@ export class ValhallaEngine extends RoutingEngine {
 		feature: EngineFeature = "routing",
 	): Promise<EngineRoute> {
 		const body = {
-			locations: locations.map(({ lat, lon, type }) => (type ? { lat, lon, type } : { lat, lon })),
+			locations: locations.map(({ lat, lon, passThrough }) =>
+				passThrough === undefined ? { lat, lon } : { lat, lon, type: passThrough ? "through" : "break" },
+			),
 			costing: costing.costing,
 			costing_options: costing.costing_options,
 			directions_options: { units: "kilometers" },
@@ -234,9 +236,12 @@ export class ValhallaEngine extends RoutingEngine {
 
 	async traceEdges(request: EdgeTraceRequest, feature: EngineFeature = "routing"): Promise<EdgeTrace> {
 		const requested = new Set(request.attributes);
+		// Recorded points are map-matched; a shape Valhalla produced is walked
+		// exactly first and map-matched only where the walk fails.
 		const body = {
-			...("points" in request.shape ? { shape: request.shape.points } : { encoded_polyline: request.shape.polyline }),
-			shape_match: request.match === "snap" ? "map_snap" : "walk_or_snap",
+			...("points" in request.shape
+				? { shape: request.shape.points, shape_match: "map_snap" }
+				: { encoded_polyline: request.shape.polyline, shape_match: "walk_or_snap" }),
 			costing: request.costing.costing,
 			costing_options: request.costing.costing_options,
 			filters: {

@@ -66,7 +66,7 @@ afterEach(() => {
 });
 
 describe("ValhallaEngine.route", () => {
-	it("normalizes legs and snapped locations and keeps location types", async () => {
+	it("normalizes legs and snapped locations and maps pass-through to Valhalla location types (unset stays unset)", async () => {
 		const captured = stubFetch(() =>
 			json({
 				trip: {
@@ -78,8 +78,9 @@ describe("ValhallaEngine.route", () => {
 
 		const route = await makeEngine().route(
 			[
-				{ lat: 1, lon: 2, type: "break" },
+				{ lat: 1, lon: 2, passThrough: false },
 				{ lat: 3, lon: 4 },
+				{ lat: 5, lon: 6, passThrough: true },
 			],
 			BIKE,
 		);
@@ -97,6 +98,7 @@ describe("ValhallaEngine.route", () => {
 				locations: [
 					{ lat: 1, lon: 2, type: "break" },
 					{ lat: 3, lon: 4 },
+					{ lat: 5, lon: 6, type: "through" },
 				],
 				costing: "bicycle",
 				costing_options: BIKE.costing_options,
@@ -156,11 +158,18 @@ describe("ValhallaEngine.traceEdges", () => {
 		const trace = await makeEngine().traceEdges({
 			shape: { polyline: "route-shape" },
 			costing: BIKE,
-			match: "walk-or-snap",
 			attributes: ["traffic", "shapeIndices", "wayId", "bicycleNetwork"],
 		});
 
 		expect(captured[0].path).toBe("/trace_attributes");
+		// Key order is part of the cache key: it must stay what it was.
+		expect(Object.keys(captured[0].body)).toEqual([
+			"encoded_polyline",
+			"shape_match",
+			"costing",
+			"costing_options",
+			"filters",
+		]);
 		expect(captured[0].body).toEqual({
 			encoded_polyline: "route-shape",
 			shape_match: "walk_or_snap",
@@ -209,7 +218,6 @@ describe("ValhallaEngine.traceEdges", () => {
 		const trace = await makeEngine().traceEdges({
 			shape: { points: [{ lat: 1, lon: 2 }] },
 			costing: BIKE,
-			match: "snap",
 			attributes: ["surface", "length"],
 		});
 
@@ -236,7 +244,6 @@ describe("ValhallaEngine.traceEdges", () => {
 		const trace = await makeEngine().traceEdges({
 			shape: { polyline: "p" },
 			costing: BIKE,
-			match: "walk-or-snap",
 			attributes: ["traffic"],
 		});
 
@@ -259,7 +266,6 @@ describe("ValhallaEngine.traceEdges", () => {
 		const trace = await makeEngine().traceEdges({
 			shape: { polyline: "p" },
 			costing: BIKE,
-			match: "walk-or-snap",
 			attributes: ["wayId"],
 		});
 
@@ -285,6 +291,7 @@ describe("ValhallaEngine.traceEdges", () => {
 		]);
 		expect(proxied.edges).toEqual([{ surface: "paved", length: 1, begin_shape_index: 0, end_shape_index: 1 }]);
 		expect(captured).toHaveLength(1);
+		expect(Object.keys(captured[0].body)).toEqual(["shape", "shape_match", "costing", "filters"]);
 		expect(captured[0].body).toEqual({
 			shape: points,
 			shape_match: "map_snap",

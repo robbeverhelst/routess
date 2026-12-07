@@ -45,8 +45,11 @@ export interface LocatedPoint {
 }
 
 export interface EngineLocation extends LatLon {
-	/** `through` forbids a U-turn at the location; `break` is the default. */
-	type?: "break" | "through";
+	/**
+	 * true: the route passes through and keeps going (no U-turn here, no leg
+	 * break). false: an explicit stop. Unset: the engine's default, a stop.
+	 */
+	passThrough?: boolean;
 }
 
 export interface EngineLeg {
@@ -68,11 +71,13 @@ export interface EngineRoute {
 export type EdgeAttribute = "wayId" | "surface" | "length" | "headings" | "shapeIndices" | "bicycleNetwork" | "traffic";
 
 export interface EdgeTraceRequest {
-	/** Recorded points, or a polyline6 shape the engine produced itself. */
+	/**
+	 * Recorded points, which the engine map-matches; or a polyline6 shape the
+	 * engine produced itself, which it walks edge by edge first and map-matches
+	 * only where the walk fails.
+	 */
 	shape: { points: LatLon[] } | { polyline: string };
 	costing: EngineCosting;
-	/** `snap` map-matches; `walk-or-snap` walks exact edges first. */
-	match: "snap" | "walk-or-snap";
 	attributes: readonly EdgeAttribute[];
 }
 

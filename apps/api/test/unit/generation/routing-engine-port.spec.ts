@@ -44,15 +44,15 @@ describe("RoutingEnginePort", () => {
 		port = new RoutingEnginePort(engine, COSTING);
 	});
 
-	it("routes start and end as `break` and every via as `through`", async () => {
+	it("routes start and end as stops and passes through every via", async () => {
 		let seen: EngineLocation[] = [];
 		engine.routeHandler = (locations) => {
 			seen = locations;
 			return { legs: [{ lengthKm: 1, timeS: 60 }], locations: [] };
 		};
 		await port.route(GHENT, [VIA, VIA], GHENT);
-		expect(seen.map((l) => l.type)).toEqual(["break", "through", "through", "break"]);
-		expect(seen[1]).toEqual({ lat: VIA[1], lon: VIA[0], type: "through" });
+		expect(seen.map((l) => l.passThrough)).toEqual([false, true, true, false]);
+		expect(seen[1]).toEqual({ lat: VIA[1], lon: VIA[0], passThrough: true });
 	});
 
 	it("answers a missing path with null", async () => {
@@ -87,7 +87,6 @@ describe("RoutingEnginePort", () => {
 	it("traces walk-or-snap with the generation attributes and places edge midpoints on the matched shape", async () => {
 		const matched: Coordinate[] = [GHENT, [3.72, 51.055], [3.73, 51.06], VIA];
 		engine.traceEdgesHandler = (request) => {
-			expect(request.match).toBe("walk-or-snap");
 			expect(request.shape).toEqual({ polyline: "shape" });
 			expect(request.attributes).toContain("bicycleNetwork");
 			return {
