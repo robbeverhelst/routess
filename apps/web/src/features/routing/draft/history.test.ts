@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { canRedo, canUndo, emptyHistory, recordSnapshot, redoStep, undoStep } from "./index";
+import { canRedo, canUndo, emptyHistory, recordSnapshot, redoStep, undoStep } from "./history";
 
 describe("history", () => {
 	it("starts empty with nothing to undo or redo", () => {

@@ -1,5 +1,4 @@
-import type { RouteBaseline } from "@routess/core";
-
+import type { RouteBaseline } from "@/features/routing/draft/createRoutingStore";
 import type { ApiRoute } from "@/lib/api";
 import { useRoutingStore } from "@/stores/routingStore";
 

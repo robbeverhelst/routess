@@ -1,5 +1,6 @@
-import { createRoutingStore, formatDuration } from "@routess/core";
+import { formatDuration } from "@routess/core";
 
+import { createRoutingStore } from "@/features/routing/draft/createRoutingStore";
 import { Logger } from "@/lib/logger";
 import { formatDistance, type UnitSystem } from "@/lib/units";
 import { useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
@@ -64,4 +65,4 @@ export type {
 	RouteMetrics,
 	RouteState,
 	RoutingStore,
-} from "@routess/core";
+} from "@/features/routing/draft/createRoutingStore";

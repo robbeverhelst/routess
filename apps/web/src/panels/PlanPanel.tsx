@@ -1,9 +1,10 @@
-import { calculatePathDistance, draftSaveFields, draftToCreateRequest, haversineDistance } from "@routess/core";
+import { calculatePathDistance, haversineDistance } from "@routess/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { trackSavedRouteLimitHit, useProGatePrompt, useProGates, useProGateToast } from "@/features/billing/proGates";
 import { startNavigation } from "@/features/navigation/startNavigation";
 import { applySavedRoute } from "@/features/routing/applySavedRoute";
+import { draftSaveFields, draftToCreateRequest } from "@/features/routing/draft/routeDraftSave";
 import { isDraftDirty } from "@/features/routing/draftDirty";
 import { useSurfaceBreakdown } from "@/features/routing/services/useSurfaceBreakdown";
 import { useViewport } from "@/hooks/useViewport";

@@ -1,6 +1,6 @@
 import type { ApiRoute } from "@routess/api-client";
-import { routeOriginFields } from "@routess/core";
 
+import { routeOriginFields } from "@/features/routing/draft/routeDraftSave";
 import type { CreateRouteRequest } from "@/lib/api";
 
 /**
