@@ -2,6 +2,7 @@ import {
 	type Coordinate,
 	decodePolyline6,
 	defaultPreferencesForActivity,
+	type GenerateResponseWire,
 	type GenerationFailureCode,
 	isDomainErrorPayload,
 	type ProGateDetails,
@@ -32,24 +33,6 @@ import { computeElevationForCandidate } from "./candidateElevation";
 // scored candidates in one round trip.
 const API_BASE_URL = getRuntimeConfig("VITE_API_URL") ?? "";
 const GENERATION_URL = `${API_BASE_URL.replace(/\/+$/, "")}/api/v1/generation`;
-
-interface ApiCandidate {
-	bearingDeg: number;
-	viaPoints: { lat: number; lon: number; ref?: string; name?: string }[];
-	shape: string;
-	distanceKm: number;
-	durationSeconds: number;
-	overlapPct: number;
-	score: number;
-	lowQuality: boolean;
-	networkFitPct?: number;
-	surfaceMetersByBucket: Record<"paved" | "compacted" | "unpaved" | "path", number>;
-}
-
-interface ApiGenerateResponse {
-	candidates: ApiCandidate[];
-	failure?: { code: GenerationFailureCode; bestOverlapPct?: number };
-}
 
 function resolvePreferences(activity: RouteActivity): RoutingPreferences {
 	const draftPrefs = useRoutingStore.getState().routingPreferences;
@@ -202,7 +185,7 @@ export async function startGeneration(
 		return;
 	}
 
-	const data = (await response.json()) as ApiGenerateResponse;
+	const data = (await response.json()) as GenerateResponseWire;
 	if (data.failure || data.candidates.length === 0) {
 		const code = data.failure?.code ?? "no_candidates_routable";
 		useGenerationStore.getState().setFailure({
