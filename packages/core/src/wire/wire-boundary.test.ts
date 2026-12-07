@@ -9,6 +9,8 @@ import { join } from "node:path";
 // that only that shape carries together.
 const FINGERPRINTS: Record<string, string[]> = {
 	GenerationCandidateWire: ["bearingDeg", "overlapPct", "surfaceMetersByBucket"],
+	ExternalRouteWire: ["slugId", "geometry", "source", "kind"],
+	RouteSourceWire: ["key", "license", "attribution", "url"],
 };
 
 const REPO = join(import.meta.dir, "../../../..");
