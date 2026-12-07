@@ -22,15 +22,11 @@ const OWNER = "auth/account-lifecycle.ts";
 const NOT_ACCOUNT_LIFECYCLE: Record<string, { count: number; reason: string }> = {
 	"routes/routes.service.ts": { count: 1, reason: "the owner deletes one Route" },
 	"external-routes/external-routes.service.ts": { count: 1, reason: "seed sync retires one ExternalRoute fork" },
+	"admin/admin.service.ts": { count: 2, reason: "single-Route moderation: soft-delete and restore one Route" },
 };
 
 // Copies the migration has not reached yet; each slice shrinks this list.
 const PENDING: Record<string, { count: number; reason: string }> = {
-	"admin/admin.service.ts": {
-		count: 4,
-		reason: "single-Route moderation (2, stays) and softDeleteUser's cascade (2, slice 2)",
-	},
-	"users/users.service.ts": { count: 3, reason: "self deletion's cascade (slice 2)" },
 	"auth/auth.service.ts": { count: 3, reason: "Google sign-in revive (slice 3)" },
 };
 

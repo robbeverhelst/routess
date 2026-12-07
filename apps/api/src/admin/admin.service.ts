@@ -510,16 +510,7 @@ export class AdminService {
 	}
 
 	async softDeleteUser(userId: number): Promise<void> {
-		const user = await this.users.findOne({ id: userId });
-		if (!user) throw new NotFoundException(`User ${userId} not found`);
-
-		const now = new Date();
-		user.deletedAt = now;
-		await this.em
-			.getConnection()
-			.execute(`update "route" set "deleted_at" = ? where "user_id" = ? and "deleted_at" is null`, [now, userId]);
-		await this.em.persist(user).flush();
-		await this.sessionService.invalidateUserSessions(userId, "admin_revoked");
+		await this.accountLifecycle.softDelete(userId);
 		this.statsCache.invalidate();
 	}
 
