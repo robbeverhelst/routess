@@ -156,6 +156,11 @@ export interface Dict {
 		cta: { title: string; body: string };
 		planYourOwn: string;
 	};
+	/** Article section index pages (compare, guides): heading, intro, breadcrumb label. */
+	sections: {
+		compare: { title: string; intro: string };
+		guides: { title: string; intro: string };
+	};
 	meta: {
 		landing: { title: string; description: string };
 		developers: { title: string; description: string };

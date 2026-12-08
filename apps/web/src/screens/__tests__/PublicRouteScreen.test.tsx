@@ -20,8 +20,9 @@ const route = {
 	user: { name: "Alice" },
 };
 
+let current: Record<string, unknown> = route;
 vi.mock("@/lib/api-queries", () => ({
-	useRoute: () => ({ data: route, isLoading: false, isError: false }),
+	useRoute: () => ({ data: current, isLoading: false, isError: false }),
 }));
 vi.mock("@/lib/api", () => ({
 	apiService: { routeGpxUrl: (id: number) => `https://api.test/api/v1/routes/${id}/gpx` },
@@ -66,5 +67,32 @@ describe("PublicRouteScreen", () => {
 		// canonical title written to the document
 		expect(document.title).toContain("Sunday Loop");
 		expect(document.title).toContain("routess");
+	});
+
+	// Same quality gate as the landing host (docs/agents/seo.md).
+	const robots = () => document.querySelector('meta[name="robots"]')?.getAttribute("content");
+
+	it("indexes a public route that clears the quality bar", () => {
+		current = route;
+		render(<PublicRouteScreen slug="sunday-loop" routeRef={123} />);
+		expect(robots()).toBe("index,follow");
+	});
+
+	it("renders a public route below the quality bar noindex", () => {
+		current = { ...route, distance: 400 };
+		render(<PublicRouteScreen slug="sunday-loop" routeRef={123} />);
+		expect(robots()).toBe("noindex,nofollow");
+		current = route;
+	});
+
+	it("never indexes an unlisted route and links it by its share token", () => {
+		const shareToken = "0123456789abcdef0123456789abcdef";
+		current = { ...route, visibility: "unlisted", shareToken };
+		render(<PublicRouteScreen slug="sunday-loop" routeRef={shareToken} />);
+		expect(robots()).toBe("noindex,nofollow");
+		expect(document.querySelector('link[rel="canonical"]')?.getAttribute("href")).toEndWith(
+			`/r/sunday-loop-${shareToken}`,
+		);
+		current = route;
 	});
 });

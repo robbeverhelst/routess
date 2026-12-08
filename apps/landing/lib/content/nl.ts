@@ -289,6 +289,16 @@ export const nl: Dict = {
 		},
 		planYourOwn: "Plan je eigen route",
 	},
+	sections: {
+		compare: {
+			title: "Vergelijk",
+			intro: "Hoe routess zich verhoudt tot andere routeplanners. Eerlijke vergelijkingen, nadelen inbegrepen.",
+		},
+		guides: {
+			title: "Gidsen",
+			intro: "Praktische gidsen voor routes plannen, werken met GPX-bestanden en routes op je toestellen krijgen.",
+		},
+	},
 	meta: {
 		landing: {
 			title: "routess · plan routes om te lopen, fietsen & wandelen",
