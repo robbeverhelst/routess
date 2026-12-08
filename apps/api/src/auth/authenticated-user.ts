@@ -25,3 +25,30 @@ export interface AuthenticatedUser {
 	// Only set when authMethod === "pat".
 	scope?: PatScope;
 }
+
+// The User fields every AuthenticatedUser carries, whichever strategy
+// authenticated the request.
+export type AuthenticatedUserFields = Pick<
+	AuthenticatedUser,
+	"id" | "email" | "name" | "avatar" | "isEmailVerified" | "role"
+>;
+
+// The one place the request principal is built; the JWT and PAT strategies
+// differ only in how they authenticated. `scope` is set only when given, so a
+// cookie session carries no `scope` key at all.
+export function toAuthenticatedUser(
+	user: AuthenticatedUserFields,
+	auth: { authMethod: AuthMethod; jti: string; scope?: PatScope },
+): AuthenticatedUser {
+	return {
+		id: user.id,
+		email: user.email,
+		name: user.name,
+		avatar: user.avatar,
+		isEmailVerified: user.isEmailVerified,
+		role: user.role,
+		authMethod: auth.authMethod,
+		jti: auth.jti,
+		...(auth.scope !== undefined && { scope: auth.scope }),
+	};
+}

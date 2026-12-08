@@ -1,4 +1,4 @@
-import { toRouteSlug } from "@routess/core";
+import { buildRouteSlugId, publicRouteLink, toRouteSlug } from "@routess/core";
 import { useEffect, useMemo } from "react";
 
 import { type ApiRoute, apiService } from "@/lib/api";
@@ -17,9 +17,14 @@ const HERO_HEIGHT = 480;
 
 // Public routes use the canonical slug-id URL (stable, SEO-friendly);
 // unlisted routes use the unguessable share token so the link can't be
-// derived from the sequential id.
-function routeShareRef(route: ApiRoute): number | string {
-	return route.visibility === "public" ? route.id : route.shareToken;
+// derived from the sequential id. Only the owner can open a private Route
+// here; its URL keeps the token form it always had.
+function routeRef(route: ApiRoute): number | string {
+	return publicRouteLink(route)?.ref ?? route.shareToken;
+}
+
+function canonicalSlugId(route: ApiRoute): string {
+	return buildRouteSlugId(route.name, routeRef(route));
 }
 
 function PublicRouteHero({ route, expectedSlug }: { route: ApiRoute; expectedSlug: string }) {
@@ -33,7 +38,7 @@ function PublicRouteHero({ route, expectedSlug }: { route: ApiRoute; expectedSlu
 	useEffect(() => {
 		if (typeof window === "undefined") return;
 		if (canonicalSlug !== expectedSlug) {
-			const target = `/r/${canonicalSlug}-${routeShareRef(route)}${window.location.search}${window.location.hash}`;
+			const target = `/r/${canonicalSlugId(route)}${window.location.search}${window.location.hash}`;
 			window.history.replaceState({}, "", target);
 		}
 	}, [canonicalSlug, expectedSlug, route]);
@@ -121,12 +126,12 @@ function PublicRouteHero({ route, expectedSlug }: { route: ApiRoute; expectedSlu
 				<Btn
 					variant="primary"
 					onClick={() => {
-						window.location.href = `/?route=${routeShareRef(route)}`;
+						window.location.href = `/?route=${routeRef(route)}`;
 					}}
 				>
 					<I.play size={14} /> {t("public.openInRoutess")}
 				</Btn>
-				<a href={apiService.routeGpxUrl(routeShareRef(route))} style={{ textDecoration: "none" }}>
+				<a href={apiService.routeGpxUrl(routeRef(route))} style={{ textDecoration: "none" }}>
 					<Btn>
 						<I.download size={14} /> {t("public.downloadGpx")}
 					</Btn>
@@ -171,8 +176,7 @@ export function PublicRouteScreen({ slug, routeRef }: { slug: string; routeRef: 
 	useEffect(() => {
 		if (!route) return;
 		Logger.debug("[PublicRouteScreen] viewing", { id: route.id, visibility: route.visibility });
-		const canonicalSlug = toRouteSlug(route.name);
-		const canonicalUrl = `${window.location.origin}/r/${canonicalSlug}-${routeShareRef(route)}`;
+		const canonicalUrl = `${window.location.origin}/r/${canonicalSlugId(route)}`;
 		const distanceKm = route.distance ? `${(route.distance / 1000).toFixed(1)} km` : null;
 		const titleParts = [route.name, distanceKm, "routess"].filter(Boolean);
 		document.title = titleParts.join(" · ");
@@ -195,7 +199,9 @@ export function PublicRouteScreen({ slug, routeRef }: { slug: string; routeRef: 
 		const ogImage = buildMapboxStaticPreviewUrl(previewPoints, { width: 1200, height: 630, padding: 40 });
 		if (ogImage) setMetaTag("property", "og:image", ogImage);
 
-		const robots = route.visibility === "public" ? "index,follow" : "noindex,nofollow";
+		// Same quality gate as the landing host (docs/agents/seo.md): a public
+		// Route below the bar renders noindex here too.
+		const robots = publicRouteLink(route)?.indexable ? "index,follow" : "noindex,nofollow";
 		setMetaTag("name", "robots", robots);
 		setCanonical(canonicalUrl);
 	}, [route]);

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import type { Dict } from "@/lib/content";
 import type { Locale } from "@/lib/i18n";
-import { APP_HOST, DOCS_HOST, REPO_URL, SISTER_HOST } from "@/lib/i18n";
+import { APP_HOST, DOCS_HOST, REPO_URL, SISTER_HOST, sisterLocale } from "@/lib/i18n";
 
 import { ArrowIcon, GhIcon } from "./Icons";
 import { Logo } from "./Logo";
@@ -64,7 +64,7 @@ export function Nav({ dict, locale, dev = false }: NavProps) {
 		};
 	}, []);
 
-	const otherLocale: Locale = locale === "en" ? "nl" : "en";
+	const otherLocale = sisterLocale(locale);
 	const sisterUrl = `https://${SISTER_HOST[locale]}/`;
 
 	return (
