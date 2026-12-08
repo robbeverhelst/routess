@@ -1,32 +1,18 @@
 import type { Metadata } from "next";
 
 import { getDict } from "@/lib/content";
-import { HTML_LANG } from "@/lib/i18n";
 import { TERMS } from "@/lib/legal/terms";
 import { getLocale } from "@/lib/locale";
-import { localeContext } from "@/lib/locale-context";
+import { localizedPage, samePath } from "@/lib/seo";
 
 import { Footer } from "../components/Footer";
 import { LegalDoc } from "../components/LegalDoc";
 import { Nav } from "../components/Nav";
 
 export async function generateMetadata(): Promise<Metadata> {
-	const { locale, sister, selfBase, sisterBase } = await localeContext();
-	const url = `${selfBase}/terms`;
+	const locale = await getLocale();
 	const doc = TERMS[locale];
-	return {
-		title: doc.title,
-		description: doc.intro,
-		alternates: {
-			canonical: url,
-			languages: {
-				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sister]]: `${sisterBase}/terms`,
-				"x-default": "https://routess.com/terms",
-			},
-		},
-		openGraph: { type: "website", url, siteName: "routess", title: doc.title, description: doc.intro },
-	};
+	return localizedPage(locale, { pathByLocale: samePath("/terms"), title: doc.title, description: doc.intro });
 }
 
 export default async function TermsPage() {

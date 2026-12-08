@@ -4,11 +4,12 @@ import { notFound, permanentRedirect } from "next/navigation";
 import Script from "next/script";
 
 import { type Dict, getDict } from "@/lib/content";
-import { APP_HOST, HTML_LANG, type Locale } from "@/lib/i18n";
+import { APP_HOST, type Locale } from "@/lib/i18n";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { getLocale } from "@/lib/locale";
-import { localeBase, localeContext } from "@/lib/locale-context";
+import { localeBase } from "@/lib/locale-context";
 import { fetchExternalRoute, fetchPublicRoute, PUBLIC_API_URL } from "@/lib/route-api";
+import { localizedPage, samePath } from "@/lib/seo";
 
 import { Footer } from "../../components/Footer";
 import { Nav } from "../../components/Nav";
@@ -102,33 +103,16 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 	const { slugId } = await params;
 	const resolved = await resolveRoute(slugId);
 	if (!resolved) return {};
-	const { locale, sister, selfBase, sisterBase } = await localeContext();
-	const dict = getDict(locale);
+	const locale = await getLocale();
 	const path = `/r/${resolved.canonicalSlugId}`;
-	const url = `${selfBase}${path}`;
-	const description = summary(dict, resolved);
-	return {
+	return localizedPage(locale, {
+		pathByLocale: samePath(path),
 		title: resolved.name,
-		description,
-		...(resolved.indexable ? {} : { robots: { index: false, follow: false } }),
-		alternates: {
-			canonical: url,
-			languages: {
-				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sister]]: `${sisterBase}${path}`,
-				"x-default": `https://routess.com${path}`,
-			},
-		},
-		openGraph: {
-			type: "website",
-			url,
-			siteName: "routess",
-			title: resolved.name,
-			description,
-			images: [{ url: `${url}/og.png`, width: 1200, height: 630 }],
-		},
-		twitter: { card: "summary_large_image", title: resolved.name, description },
-	};
+		description: summary(getDict(locale), resolved),
+		indexable: resolved.indexable,
+		image: { path: `${path}/og.png`, width: 1200, height: 630 },
+		twitterCard: "summary_large_image",
+	});
 }
 
 function jsonLd(route: RouteView, locale: Locale) {

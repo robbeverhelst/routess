@@ -8,7 +8,8 @@ import { getDict } from "@/lib/content";
 import { HTML_LANG, type Locale } from "@/lib/i18n";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { getLocale } from "@/lib/locale";
-import { localeBase, localeContext } from "@/lib/locale-context";
+import { localeBase } from "@/lib/locale-context";
+import { localizedPage } from "@/lib/seo";
 
 import { ArticleBlocks, RichTextSpan } from "../../components/ArticleBlocks";
 import { Footer } from "../../components/Footer";
@@ -34,33 +35,18 @@ function resolve(params: Params, locale: Locale): { article: Article } | { redir
 }
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
-	const { locale, sister, selfBase, sisterBase } = await localeContext();
+	const locale = await getLocale();
 	const resolved = resolve(await params, locale);
 	if (!resolved || "redirectTo" in resolved) return {};
 	const { article } = resolved;
 	const content = article.content[locale];
-	const url = `${selfBase}${articlePath(article, locale)}`;
-	return {
+	return localizedPage(locale, {
+		pathByLocale: { en: articlePath(article, "en"), nl: articlePath(article, "nl") },
 		title: content.metaTitle,
 		description: content.description,
-		alternates: {
-			canonical: url,
-			languages: {
-				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sister]]: `${sisterBase}${articlePath(article, sister)}`,
-				"x-default": `https://routess.com${articlePath(article, "en")}`,
-			},
-		},
-		openGraph: {
-			type: "article",
-			url,
-			siteName: "routess",
-			title: content.metaTitle,
-			description: content.description,
-			publishedTime: article.datePublished,
-			modifiedTime: article.dateModified,
-		},
-	};
+		type: "article",
+		openGraph: { publishedTime: article.datePublished, modifiedTime: article.dateModified },
+	});
 }
 
 function jsonLd(article: Article, locale: Locale, sectionLabel: string) {
