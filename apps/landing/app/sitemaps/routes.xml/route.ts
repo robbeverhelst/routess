@@ -1,6 +1,7 @@
 import { localeContext } from "@/lib/locale-context";
 import { fetchIndexablePublicRoutes } from "@/lib/route-api";
-import { localizedAlternates, type SitemapUrl, urlsetXml, xmlResponse } from "@/lib/sitemap-xml";
+import { samePath } from "@/lib/seo";
+import { sitemapAlternates, type SitemapUrl, urlsetXml, xmlResponse } from "@/lib/sitemap-xml";
 
 // Indexable public route pages (the API applies the gate). The slugId from
 // the API is canonical for both kinds: '{slug}-{id}' user Routes and
@@ -15,7 +16,7 @@ export async function GET() {
 			lastModified: route.updatedAt,
 			changeFrequency: "monthly",
 			priority: 0.7,
-			alternates: localizedAlternates(path, path),
+			alternates: sitemapAlternates(samePath(path)),
 		};
 	});
 

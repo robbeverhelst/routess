@@ -1,7 +1,7 @@
 import { fetchHubs } from "@/lib/hub-api";
 import { HUB_ACTIVITIES, hubPath } from "@/lib/hubs";
 import { localeContext } from "@/lib/locale-context";
-import { localizedAlternates, type SitemapUrl, urlsetXml, xmlResponse } from "@/lib/sitemap-xml";
+import { sitemapAlternates, type SitemapUrl, urlsetXml, xmlResponse } from "@/lib/sitemap-xml";
 
 // RegionalHub pages (#236). Only live hubs: the API returns places clearing
 // the 5-route threshold, so a hub below it never enters a sitemap.
@@ -16,7 +16,7 @@ export async function GET() {
 				lastModified: hub.lastModified,
 				changeFrequency: "weekly",
 				priority: 0.7,
-				alternates: localizedAlternates(hubPath(activity, hub.slug, "en"), hubPath(activity, hub.slug, "nl")),
+				alternates: sitemapAlternates({ en: hubPath(activity, hub.slug, "en"), nl: hubPath(activity, hub.slug, "nl") }),
 			});
 		}
 	}
