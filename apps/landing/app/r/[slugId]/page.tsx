@@ -4,9 +4,10 @@ import { notFound, permanentRedirect } from "next/navigation";
 import Script from "next/script";
 
 import { type Dict, getDict } from "@/lib/content";
-import { APP_HOST, HTML_LANG, type Locale, SELF_HOST, SISTER_HOST } from "@/lib/i18n";
+import { APP_HOST, HTML_LANG, type Locale } from "@/lib/i18n";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { getLocale } from "@/lib/locale";
+import { localeBase, localeContext } from "@/lib/locale-context";
 import { fetchExternalRoute, fetchPublicRoute, PUBLIC_API_URL } from "@/lib/route-api";
 
 import { Footer } from "../../components/Footer";
@@ -101,11 +102,10 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 	const { slugId } = await params;
 	const resolved = await resolveRoute(slugId);
 	if (!resolved) return {};
-	const locale = await getLocale();
+	const { locale, sister, selfBase, sisterBase } = await localeContext();
 	const dict = getDict(locale);
-	const sisterLocale: Locale = locale === "en" ? "nl" : "en";
 	const path = `/r/${resolved.canonicalSlugId}`;
-	const url = `https://${SELF_HOST[locale]}${path}`;
+	const url = `${selfBase}${path}`;
 	const description = summary(dict, resolved);
 	return {
 		title: resolved.name,
@@ -115,7 +115,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 			canonical: url,
 			languages: {
 				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sisterLocale]]: `https://${SISTER_HOST[locale]}${path}`,
+				[HTML_LANG[sister]]: `${sisterBase}${path}`,
 				"x-default": `https://routess.com${path}`,
 			},
 		},
@@ -132,7 +132,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 }
 
 function jsonLd(route: RouteView, locale: Locale) {
-	const base = `https://${SELF_HOST[locale]}`;
+	const base = localeBase(locale);
 	return {
 		"@context": "https://schema.org",
 		"@type": "BreadcrumbList",

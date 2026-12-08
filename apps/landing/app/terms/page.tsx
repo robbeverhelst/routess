@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
 
 import { getDict } from "@/lib/content";
-import { HTML_LANG, type Locale, SELF_HOST, SISTER_HOST } from "@/lib/i18n";
+import { HTML_LANG } from "@/lib/i18n";
 import { TERMS } from "@/lib/legal/terms";
 import { getLocale } from "@/lib/locale";
+import { localeContext } from "@/lib/locale-context";
 
 import { Footer } from "../components/Footer";
 import { LegalDoc } from "../components/LegalDoc";
 import { Nav } from "../components/Nav";
 
 export async function generateMetadata(): Promise<Metadata> {
-	const locale = await getLocale();
-	const sisterLocale: Locale = locale === "en" ? "nl" : "en";
-	const url = `https://${SELF_HOST[locale]}/terms`;
+	const { locale, sister, selfBase, sisterBase } = await localeContext();
+	const url = `${selfBase}/terms`;
 	const doc = TERMS[locale];
 	return {
 		title: doc.title,
@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 			canonical: url,
 			languages: {
 				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sisterLocale]]: `https://${SISTER_HOST[locale]}/terms`,
+				[HTML_LANG[sister]]: `${sisterBase}/terms`,
 				"x-default": "https://routess.com/terms",
 			},
 		},

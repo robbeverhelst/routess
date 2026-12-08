@@ -1,16 +1,12 @@
-import { headers } from "next/headers";
-
 import { fetchHubs } from "@/lib/hub-api";
 import { HUB_ACTIVITIES, hubPath } from "@/lib/hubs";
-import { localeFromHost, SELF_HOST } from "@/lib/i18n";
+import { localeContext } from "@/lib/locale-context";
 import { localizedAlternates, type SitemapUrl, urlsetXml, xmlResponse } from "@/lib/sitemap-xml";
 
 // RegionalHub pages (#236). Only live hubs: the API returns places clearing
 // the 5-route threshold, so a hub below it never enters a sitemap.
 export async function GET() {
-	const h = await headers();
-	const locale = localeFromHost(h.get("host"));
-	const base = `https://${SELF_HOST[locale]}`;
+	const { locale, selfBase: base } = await localeContext();
 
 	const entries: SitemapUrl[] = [];
 	for (const activity of HUB_ACTIVITIES) {

@@ -4,8 +4,9 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { articlePath, articlesFor, SECTION_PATHS, sectionFromPath } from "@/lib/articles";
 import type { ArticleSection } from "@/lib/articles/types";
 import { getDict } from "@/lib/content";
-import { HTML_LANG, type Locale, SELF_HOST, SISTER_HOST } from "@/lib/i18n";
+import { HTML_LANG, type Locale } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale";
+import { localeBase, localeContext } from "@/lib/locale-context";
 
 import { Footer } from "../components/Footer";
 import { Nav } from "../components/Nav";
@@ -38,20 +39,19 @@ function resolve(sectionParam: string, locale: Locale): { section: ArticleSectio
 	if (!match) return null;
 	if (match.locale !== locale) {
 		return {
-			redirectTo: `https://${SELF_HOST[match.locale]}/${SECTION_PATHS[match.section][match.locale]}`,
+			redirectTo: `${localeBase(match.locale)}/${SECTION_PATHS[match.section][match.locale]}`,
 		};
 	}
 	return { section: match.section };
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ section: string }> }): Promise<Metadata> {
-	const locale = await getLocale();
+	const { locale, sister, selfBase, sisterBase } = await localeContext();
 	const resolved = resolve((await params).section, locale);
 	if (!resolved || "redirectTo" in resolved) return {};
 	const { section } = resolved;
 	const copy = COPY[section][locale];
-	const sisterLocale: Locale = locale === "en" ? "nl" : "en";
-	const url = `https://${SELF_HOST[locale]}/${SECTION_PATHS[section][locale]}`;
+	const url = `${selfBase}/${SECTION_PATHS[section][locale]}`;
 	return {
 		title: copy.title,
 		description: copy.intro,
@@ -59,7 +59,7 @@ export async function generateMetadata({ params }: { params: Promise<{ section: 
 			canonical: url,
 			languages: {
 				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sisterLocale]]: `https://${SISTER_HOST[locale]}/${SECTION_PATHS[section][sisterLocale]}`,
+				[HTML_LANG[sister]]: `${sisterBase}/${SECTION_PATHS[section][sister]}`,
 				"x-default": `https://routess.com/${SECTION_PATHS[section].en}`,
 			},
 		},
