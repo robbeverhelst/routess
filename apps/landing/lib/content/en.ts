@@ -1,3 +1,5 @@
+import { FREE_SAVED_ROUTE_LIMIT } from "@routess/core";
+
 import type { Dict } from "./types";
 
 export const en: Dict = {
@@ -133,7 +135,7 @@ export const en: Dict = {
 			"Unlimited route planning",
 			"3 generated routes a day, signed in",
 			"GPX import & export",
-			"Save up to 5 routes",
+			`Save up to ${FREE_SAVED_ROUTE_LIMIT} routes`,
 			"Public route sharing",
 		],
 		freeCta: "Plan a route",
@@ -280,6 +282,16 @@ export const en: Dict = {
 			body: "Plot it yourself in a couple of minutes, free, and share it with a link.",
 		},
 		planYourOwn: "Plan your own route",
+	},
+	sections: {
+		compare: {
+			title: "Compare",
+			intro: "How routess stacks up against other route planners. Honest comparisons, trade-offs included.",
+		},
+		guides: {
+			title: "Guides",
+			intro: "Practical guides for planning routes, working with GPX files, and getting routes onto your devices.",
+		},
 	},
 	meta: {
 		landing: {

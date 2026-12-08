@@ -55,3 +55,26 @@ describe("dictionaries", () => {
 		expect(nl.hero.body.length).toBeGreaterThan(20);
 	});
 });
+
+describe("article section copy", () => {
+	it("lives in the dictionaries, one title and intro per section and locale", () => {
+		expect(getDict("en").sections.compare.title).toBe("Compare");
+		expect(getDict("nl").sections.compare.title).toBe("Vergelijk");
+		expect(getDict("en").sections.guides.title).toBe("Guides");
+		expect(getDict("nl").sections.guides.title).toBe("Gidsen");
+		for (const locale of ["en", "nl"] as const) {
+			for (const section of ["compare", "guides"] as const) {
+				expect(getDict(locale).sections[section].intro.length).toBeGreaterThan(20);
+			}
+		}
+	});
+
+	it("is not written again outside lib/content", async () => {
+		const offenders: string[] = [];
+		for await (const file of new Bun.Glob("app/**/*.tsx").scan({ cwd: `${import.meta.dir}/..` })) {
+			const source = await Bun.file(`${import.meta.dir}/../${file}`).text();
+			if (/"Vergelijk"|"Gidsen"/.test(source)) offenders.push(file);
+		}
+		expect(offenders).toEqual([]);
+	});
+});

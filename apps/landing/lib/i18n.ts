@@ -15,6 +15,11 @@ export function localeFromHost(host: string | null | undefined): Locale {
 	return HOST_LOCALE_MAP[normalized ?? ""] ?? DEFAULT_LOCALE;
 }
 
+/** The other ccTLD's locale: every public page has exactly one sister (ADR 0017). */
+export function sisterLocale(locale: Locale): Locale {
+	return locale === "en" ? "nl" : "en";
+}
+
 export const LOCALE_HEADER = "x-routess-locale";
 
 export const HTML_LANG: Record<Locale, string> = {
