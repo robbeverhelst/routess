@@ -1,4 +1,4 @@
-import { buildRouteSlugId, formatDuration } from "@routess/core";
+import { formatDuration, publicRouteLink } from "@routess/core";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -157,13 +157,13 @@ export function ShareModal() {
 	const elevationGain = sharingRoute ? (sharingRoute.elevationGain ?? undefined) : storeElevationGain;
 
 	const url = useMemo(() => {
-		if (canShareCanonical && savedRouteId !== null && savedRoute) {
+		const link = canShareCanonical && savedRoute ? publicRouteLink(savedRoute) : null;
+		if (link) {
 			// Canonical page is on the landing host once VITE_PUBLIC_ROUTE_BASE_URL is set (ADR 0025); else this origin.
 			const base = (getRuntimeConfig("VITE_PUBLIC_ROUTE_BASE_URL") ?? window.location.origin).replace(/\/+$/, "");
 			// Public routes link by id (canonical, SEO); unlisted by the
 			// unguessable share token, since unlisted ids 404 to anonymous viewers.
-			const ref = savedRoute.visibility === "public" ? savedRouteId : savedRoute.shareToken;
-			return `${base}/r/${buildRouteSlugId(savedRoute.name, ref)}`;
+			return `${base}/r/${link.slugId}`;
 		}
 		try {
 			const encoded = serializeAndCompress(effectiveWaypoints, sharingRoute ? false : isMapLocked);
@@ -172,7 +172,7 @@ export function ShareModal() {
 		} catch {
 			return window.location.origin;
 		}
-	}, [effectiveWaypoints, isMapLocked, canShareCanonical, savedRouteId, savedRoute, sharingRoute]);
+	}, [effectiveWaypoints, isMapLocked, canShareCanonical, savedRoute, sharingRoute]);
 
 	const hasRoute = effectiveWaypoints.length > 0;
 	const previewPoints = useMemo<Coordinate[]>(() => {
