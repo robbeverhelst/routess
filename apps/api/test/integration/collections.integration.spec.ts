@@ -217,6 +217,36 @@ describe("Collections Integration Tests", () => {
 		});
 	});
 
+	// ADR 0012: a soft-deleted Route is gone everywhere, including from the
+	// Collections it sat in, for the owner and strangers alike.
+	describe("soft-deleted member Routes", () => {
+		it("drops a soft-deleted Route from the Collection detail for owner and stranger", async () => {
+			const { id } = await createCollection({ visibility: "public" });
+			await request(app.getHttpServer())
+				.put(`/api/v1/collections/${id}/routes`)
+				.set("Authorization", `Bearer ${authToken}`)
+				.send({ routeIds: [publicRoute.id, unlistedRoute.id] })
+				.expect(200);
+			publicRoute.deletedAt = new Date();
+			await orm.em.persist(publicRoute).flush();
+			orm.em.clear();
+
+			const asOwner = await request(app.getHttpServer())
+				.get(`/api/v1/collections/${id}`)
+				.set("Authorization", `Bearer ${authToken}`)
+				.expect(200);
+			expect(asOwner.body.routeIds).toEqual([unlistedRoute.id]);
+			expect(asOwner.body.routes.map((r: { id: number }) => r.id)).toEqual([unlistedRoute.id]);
+
+			const asStranger = await request(app.getHttpServer())
+				.get(`/api/v1/collections/${id}`)
+				.set("Authorization", `Bearer ${otherAuthToken}`)
+				.expect(200);
+			expect(asStranger.body.routeIds).toEqual([unlistedRoute.id]);
+			expect(asStranger.body.routes.map((r: { id: number }) => r.id)).toEqual([unlistedRoute.id]);
+		});
+	});
+
 	describe("PATCH /collections/:id", () => {
 		it("renames and changes visibility", async () => {
 			const { id } = await createCollection();

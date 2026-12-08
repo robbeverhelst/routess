@@ -26,6 +26,7 @@ import {
 } from "./dto/public-routes-query.dto";
 import type { RouteResponseDto } from "./dto/route-response.dto";
 import type { UpdateRouteDto } from "./dto/update-route.dto";
+import { asViewer, RouteAccess } from "./route-access";
 import { applyBbox, type RouteOrigin, RouteWriter } from "./route-writer";
 import { toPublicRouteSummaryDto, toRouteResponseDto } from "./route.mapper";
 import { SurfaceCompositionService } from "./surface-composition.service";
@@ -70,6 +71,7 @@ export class RoutesService {
 		private readonly surfaces: SurfaceCompositionService,
 		private readonly externalRoutes: ExternalRoutesService,
 		private readonly writer: RouteWriter,
+		private readonly access: RouteAccess,
 	) {}
 
 	private toResponseDto(route: Route): RouteResponseDto {
@@ -134,27 +136,14 @@ export class RoutesService {
 	// the link" tier; unlisted access goes through findOneByShareToken instead.
 	// Everything else 404s (never 403, to avoid leaking existence).
 	async findOne(id: number, viewerId: number | null): Promise<RouteResponseDto> {
-		const route = await this.routeRepository.findOne({ id }, { populate: ["user"] });
-		if (!route) {
-			throw new NotFoundException(`Route with ID ${id} not found`);
-		}
-		const ownerId = route.user.id;
-		const isOwner = viewerId !== null && ownerId === viewerId;
-		if (!isOwner && route.visibility !== "public") {
-			throw new NotFoundException(`Route with ID ${id} not found`);
-		}
-		return this.toResponseDto(route);
+		return this.toResponseDto(await this.access.readable(asViewer(viewerId), { id }));
 	}
 
 	// Share-link lookup: serves public and unlisted routes to anyone holding
 	// the unguessable token. Private routes 404 even with the token (revoking
 	// a share is as simple as flipping the route back to private).
 	async findOneByShareToken(shareToken: string): Promise<RouteResponseDto> {
-		const route = await this.routeRepository.findOne({ shareToken }, { populate: ["user"] });
-		if (!route || route.visibility === "private") {
-			throw new NotFoundException("Route not found");
-		}
-		return this.toResponseDto(route);
+		return this.toResponseDto(await this.access.readable(null, { shareToken }));
 	}
 
 	// Public route listing behind two gates (CONTEXT.md "Discover"):
@@ -244,7 +233,7 @@ export class RoutesService {
 	}
 
 	async update(id: number, updateRouteDto: UpdateRouteDto, userId: number): Promise<RouteResponseDto> {
-		const route = await this.findOwnedRouteOrFail(id, userId);
+		const route = await this.access.owned({ id: userId }, id);
 		const previousStart = (route.geometry?.[0] ?? route.waypoints[0]?.coord)?.join(",");
 		this.routeRepository.assign(route, updateRouteDto);
 		// PublishedAt: stamped on the first transition to public, never bumped
@@ -272,7 +261,7 @@ export class RoutesService {
 	}
 
 	async remove(id: number, userId: number): Promise<void> {
-		const route = await this.findOwnedRouteOrFail(id, userId);
+		const route = await this.access.owned({ id: userId }, id);
 		route.deletedAt = new Date();
 		await this.em.persist(route).flush();
 		this.events.emit(ROUTE_DELETED, { userId } satisfies RouteDeletedEvent);
@@ -281,24 +270,11 @@ export class RoutesService {
 	// Same visibility semantics as findOne: ids serve owners and public routes;
 	// unlisted GPX downloads go through the share token.
 	async findForGpx(id: number, viewerId: number | null): Promise<Route> {
-		const route = await this.routeRepository.findOne({ id });
-		if (!route) {
-			throw new NotFoundException(`Route with ID ${id} not found`);
-		}
-		const ownerId = route.user.id;
-		const isOwner = viewerId !== null && ownerId === viewerId;
-		if (!isOwner && route.visibility !== "public") {
-			throw new NotFoundException(`Route with ID ${id} not found`);
-		}
-		return route;
+		return this.access.readable(asViewer(viewerId), { id }, { populateUser: false });
 	}
 
 	async findForGpxByShareToken(shareToken: string): Promise<Route> {
-		const route = await this.routeRepository.findOne({ shareToken });
-		if (!route || route.visibility === "private") {
-			throw new NotFoundException("Route not found");
-		}
-		return route;
+		return this.access.readable(null, { shareToken }, { populateUser: false });
 	}
 
 	async hardDelete(id: number, userId: number): Promise<void> {
@@ -307,14 +283,6 @@ export class RoutesService {
 			throw new NotFoundException(`Route with ID ${id} not found`);
 		}
 		await this.em.remove(route).flush();
-	}
-
-	private async findOwnedRouteOrFail(id: number, userId: number): Promise<Route> {
-		const route = await this.routeRepository.findOne({ id, user: userId }, { populate: ["user"] });
-		if (!route) {
-			throw new NotFoundException(`Route with ID ${id} not found`);
-		}
-		return route;
 	}
 }
 

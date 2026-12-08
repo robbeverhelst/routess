@@ -30,12 +30,16 @@ export class CollectionsService {
 	) {}
 
 	// Pivot rows ordered by position; non-owners never see private routes,
-	// even inside a public collection.
+	// even inside a public collection. A soft-deleted member is dropped
+	// explicitly (ADR 0012): whether relation populate honours the filter is
+	// the ORM's call, so a member it leaves as an unloaded reference or loads
+	// with deletedAt set never reaches a response.
 	private visibleRoutes(collection: Collection, isOwner: boolean): Route[] {
 		const ordered = collection.routes
 			.getItems()
 			.sort((a, b) => a.position - b.position)
-			.map((cr) => cr.route);
+			.map((cr) => cr.route)
+			.filter((r) => wrap(r).isInitialized() && !r.deletedAt);
 		return isOwner ? ordered : ordered.filter((r) => r.visibility !== "private");
 	}
 
