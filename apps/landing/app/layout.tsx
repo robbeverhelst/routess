@@ -6,12 +6,12 @@ import type { ReactNode } from "react";
 import { umamiScriptSrc } from "@/lib/analytics";
 import { getDict } from "@/lib/content";
 import { HTML_LANG, type Locale, REPO_URL } from "@/lib/i18n";
-import { serializeJsonLd } from "@/lib/json-ld";
 import { getLocale } from "@/lib/locale";
 import { localeBase, localeContext } from "@/lib/locale-context";
 import { localizedPage, ogLocale, samePath } from "@/lib/seo";
 
 import { AnimationRoot } from "./components/AnimationRoot";
+import { JsonLd } from "./components/JsonLd";
 import "./globals.css";
 
 const bodyFont = Inter({
@@ -87,12 +87,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
 			<body className={`${bodyFont.variable} ${displayFont.variable} ${monoFont.variable}`}>
 				<AnimationRoot />
 				{children}
-				<Script
-					id="ld-json"
-					type="application/ld+json"
-					// biome-ignore lint/security/noDangerouslySetInnerHtml: serialized JSON-LD
-					dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd(locale)) }}
-				/>
+				<JsonLd id="ld-json" data={jsonLd(locale)} />
 				{umamiUrl && umamiId ? (
 					<Script defer src={umamiScriptSrc(umamiUrl)} data-website-id={umamiId} strategy="afterInteractive" />
 				) : null}

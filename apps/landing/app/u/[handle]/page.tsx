@@ -1,17 +1,16 @@
 import { formatDistance } from "@routess/core";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import Script from "next/script";
 
 import { getDict } from "@/lib/content";
 import { APP_HOST, type Locale } from "@/lib/i18n";
-import { serializeJsonLd } from "@/lib/json-ld";
 import { getLocale } from "@/lib/locale";
 import { localeBase } from "@/lib/locale-context";
 import { fetchPublicProfile, type PublicProfile } from "@/lib/profile-api";
 import { localizedPage, samePath } from "@/lib/seo";
 
 import { Footer } from "../../components/Footer";
+import { JsonLd } from "../../components/JsonLd";
 import { Nav } from "../../components/Nav";
 
 interface Params {
@@ -142,12 +141,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<Pa
 				</section>
 			</main>
 			<Footer dict={dict} />
-			<Script
-				id="ld-profile"
-				type="application/ld+json"
-				// biome-ignore lint/security/noDangerouslySetInnerHtml: serialized JSON-LD
-				dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd(profile, locale)) }}
-			/>
+			<JsonLd id="ld-profile" data={jsonLd(profile, locale)} />
 		</>
 	);
 }
