@@ -283,6 +283,16 @@ export const en: Dict = {
 		},
 		planYourOwn: "Plan your own route",
 	},
+	sections: {
+		compare: {
+			title: "Compare",
+			intro: "How routess stacks up against other route planners. Honest comparisons, trade-offs included.",
+		},
+		guides: {
+			title: "Guides",
+			intro: "Practical guides for planning routes, working with GPX files, and getting routes onto your devices.",
+		},
+	},
 	meta: {
 		landing: {
 			title: "routess · plan routes for running, cycling & hiking",

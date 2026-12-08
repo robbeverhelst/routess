@@ -1,15 +1,15 @@
-import { buildRouteSlugId, formatDistance, formatDuration, isRouteIndexable, parseRouteSlugId } from "@routess/core";
+import { externalRouteLink, formatDistance, formatDuration, parseRouteSlugId, publicRouteLink } from "@routess/core";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
-import Script from "next/script";
 
 import { type Dict, getDict } from "@/lib/content";
-import { APP_HOST, HTML_LANG, type Locale, SELF_HOST, SISTER_HOST } from "@/lib/i18n";
-import { serializeJsonLd } from "@/lib/json-ld";
+import { APP_HOST } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale";
 import { fetchExternalRoute, fetchPublicRoute, PUBLIC_API_URL } from "@/lib/route-api";
+import { breadcrumbJsonLd, localizedPage, samePath } from "@/lib/seo";
 
 import { Footer } from "../../components/Footer";
+import { JsonLd } from "../../components/JsonLd";
 import { Nav } from "../../components/Nav";
 
 interface Params {
@@ -51,13 +51,7 @@ async function resolveRoute(slugId: string): Promise<RouteView | null> {
 			elevationGain: route.elevationGain,
 			canonicalSlugId: route.slugId,
 			// ExternalRoutes are always public; the gate is the quality bar.
-			indexable: isRouteIndexable({
-				visibility: "public",
-				name: route.name,
-				distance: route.distance,
-				description: route.description,
-				tags: route.tags,
-			}),
+			indexable: externalRouteLink(route).indexable,
 			source: route.source,
 			gpxHref: `${PUBLIC_API_URL}/api/v1/external-routes/${route.id}/gpx`,
 		};
@@ -65,8 +59,10 @@ async function resolveRoute(slugId: string): Promise<RouteView | null> {
 	const route = await fetchPublicRoute(parsed.id ?? parsed.token);
 	if (!route) return null;
 	// Public routes get the canonical id URL; unlisted keep the unguessable
-	// token so the link cannot be derived from the sequential id.
-	const canonicalRef = route.visibility === "public" ? route.id : route.shareToken;
+	// token so the link cannot be derived from the sequential id. The API
+	// never serves a private Route anonymously.
+	const link = publicRouteLink(route);
+	if (!link) return null;
 	return {
 		name: route.name,
 		description: route.description,
@@ -75,8 +71,8 @@ async function resolveRoute(slugId: string): Promise<RouteView | null> {
 		distance: route.distance,
 		duration: route.duration,
 		elevationGain: route.elevationGain,
-		canonicalSlugId: buildRouteSlugId(route.name, canonicalRef),
-		indexable: isRouteIndexable(route),
+		canonicalSlugId: link.slugId,
+		indexable: link.indexable,
 		user: route.user,
 		// A fork of an ExternalRoute carries its attribution (ADR 0035).
 		...(route.forkedFrom?.attribution ? { source: { attribution: route.forkedFrom.attribution } } : {}),
@@ -102,45 +98,15 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 	const resolved = await resolveRoute(slugId);
 	if (!resolved) return {};
 	const locale = await getLocale();
-	const dict = getDict(locale);
-	const sisterLocale: Locale = locale === "en" ? "nl" : "en";
 	const path = `/r/${resolved.canonicalSlugId}`;
-	const url = `https://${SELF_HOST[locale]}${path}`;
-	const description = summary(dict, resolved);
-	return {
+	return localizedPage(locale, {
+		pathByLocale: samePath(path),
 		title: resolved.name,
-		description,
-		...(resolved.indexable ? {} : { robots: { index: false, follow: false } }),
-		alternates: {
-			canonical: url,
-			languages: {
-				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sisterLocale]]: `https://${SISTER_HOST[locale]}${path}`,
-				"x-default": `https://routess.com${path}`,
-			},
-		},
-		openGraph: {
-			type: "website",
-			url,
-			siteName: "routess",
-			title: resolved.name,
-			description,
-			images: [{ url: `${url}/og.png`, width: 1200, height: 630 }],
-		},
-		twitter: { card: "summary_large_image", title: resolved.name, description },
-	};
-}
-
-function jsonLd(route: RouteView, locale: Locale) {
-	const base = `https://${SELF_HOST[locale]}`;
-	return {
-		"@context": "https://schema.org",
-		"@type": "BreadcrumbList",
-		itemListElement: [
-			{ "@type": "ListItem", position: 1, name: "routess", item: `${base}/` },
-			{ "@type": "ListItem", position: 2, name: route.name, item: `${base}/r/${route.canonicalSlugId}` },
-		],
-	};
+		description: summary(getDict(locale), resolved),
+		indexable: resolved.indexable,
+		image: { path: `${path}/og.png`, width: 1200, height: 630 },
+		twitterCard: "summary_large_image",
+	});
 }
 
 export default async function PublicRoutePage({ params }: { params: Promise<Params> }) {
@@ -243,11 +209,12 @@ export default async function PublicRoutePage({ params }: { params: Promise<Para
 				</section>
 			</main>
 			<Footer dict={dict} />
-			<Script
+			<JsonLd
 				id="ld-route"
-				type="application/ld+json"
-				// biome-ignore lint/security/noDangerouslySetInnerHtml: serialized JSON-LD
-				dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd(route, locale)) }}
+				data={{
+					"@context": "https://schema.org",
+					...breadcrumbJsonLd(locale, [{ name: route.name, path: `/r/${route.canonicalSlugId}` }]),
+				}}
 			/>
 		</>
 	);
