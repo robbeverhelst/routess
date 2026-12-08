@@ -5,7 +5,7 @@ import { ExtractJwt, Strategy } from "passport-jwt";
 
 import type { AppConfig } from "../../config/app-config";
 import { APP_CONFIG } from "../../config/config.module";
-import type { AuthenticatedUser } from "../authenticated-user";
+import { type AuthenticatedUser, toAuthenticatedUser } from "../authenticated-user";
 import { SessionService } from "../session.service";
 
 export interface JwtPayload {
@@ -58,15 +58,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 			throw new UnauthorizedException("Session expired or user not found");
 		}
 
-		return {
-			id: user.id,
-			email: user.email,
-			name: user.name,
-			avatar: user.avatar,
-			isEmailVerified: user.isEmailVerified,
-			role: user.role,
-			authMethod: "cookie",
-			jti: payload.jti,
-		};
+		return toAuthenticatedUser(user, { authMethod: "cookie", jti: payload.jti });
 	}
 }
