@@ -4,41 +4,20 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { articlePath, articlesFor, SECTION_PATHS, sectionFromPath } from "@/lib/articles";
 import type { ArticleSection } from "@/lib/articles/types";
 import { getDict } from "@/lib/content";
-import { HTML_LANG, type Locale, SELF_HOST, SISTER_HOST } from "@/lib/i18n";
+import type { Locale } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale";
+import { localeBase } from "@/lib/locale-context";
+import { localizedPage } from "@/lib/seo";
 
 import { Footer } from "../components/Footer";
 import { Nav } from "../components/Nav";
-
-const COPY: Record<ArticleSection, Record<Locale, { title: string; intro: string }>> = {
-	compare: {
-		en: {
-			title: "Compare",
-			intro: "How routess stacks up against other route planners. Honest comparisons, trade-offs included.",
-		},
-		nl: {
-			title: "Vergelijk",
-			intro: "Hoe routess zich verhoudt tot andere routeplanners. Eerlijke vergelijkingen, nadelen inbegrepen.",
-		},
-	},
-	guides: {
-		en: {
-			title: "Guides",
-			intro: "Practical guides for planning routes, working with GPX files, and getting routes onto your devices.",
-		},
-		nl: {
-			title: "Gidsen",
-			intro: "Praktische gidsen voor routes plannen, werken met GPX-bestanden en routes op je toestellen krijgen.",
-		},
-	},
-};
 
 function resolve(sectionParam: string, locale: Locale): { section: ArticleSection } | { redirectTo: string } | null {
 	const match = sectionFromPath(sectionParam);
 	if (!match) return null;
 	if (match.locale !== locale) {
 		return {
-			redirectTo: `https://${SELF_HOST[match.locale]}/${SECTION_PATHS[match.section][match.locale]}`,
+			redirectTo: `${localeBase(match.locale)}/${SECTION_PATHS[match.section][match.locale]}`,
 		};
 	}
 	return { section: match.section };
@@ -49,22 +28,12 @@ export async function generateMetadata({ params }: { params: Promise<{ section: 
 	const resolved = resolve((await params).section, locale);
 	if (!resolved || "redirectTo" in resolved) return {};
 	const { section } = resolved;
-	const copy = COPY[section][locale];
-	const sisterLocale: Locale = locale === "en" ? "nl" : "en";
-	const url = `https://${SELF_HOST[locale]}/${SECTION_PATHS[section][locale]}`;
-	return {
+	const copy = getDict(locale).sections[section];
+	return localizedPage(locale, {
+		pathByLocale: { en: `/${SECTION_PATHS[section].en}`, nl: `/${SECTION_PATHS[section].nl}` },
 		title: copy.title,
 		description: copy.intro,
-		alternates: {
-			canonical: url,
-			languages: {
-				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sisterLocale]]: `https://${SISTER_HOST[locale]}/${SECTION_PATHS[section][sisterLocale]}`,
-				"x-default": `https://routess.com/${SECTION_PATHS[section].en}`,
-			},
-		},
-		openGraph: { type: "website", url, siteName: "routess", title: copy.title, description: copy.intro },
-	};
+	});
 }
 
 export default async function SectionIndexPage({ params }: { params: Promise<{ section: string }> }) {
@@ -73,8 +42,8 @@ export default async function SectionIndexPage({ params }: { params: Promise<{ s
 	if (!resolved) notFound();
 	if ("redirectTo" in resolved) permanentRedirect(resolved.redirectTo);
 	const { section } = resolved;
-	const copy = COPY[section][locale];
 	const dict = getDict(locale);
+	const copy = dict.sections[section];
 	const articles = articlesFor(section);
 	return (
 		<>

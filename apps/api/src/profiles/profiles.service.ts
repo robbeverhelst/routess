@@ -1,7 +1,7 @@
 import { EntityManager, EntityRepository } from "@mikro-orm/core";
 import { InjectRepository } from "@mikro-orm/nestjs";
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { buildRouteSlugId, INDEXABLE_MIN_DISTANCE_METERS, isRouteIndexable } from "@routess/core";
+import { buildRouteSlugId, INDEXABLE_MIN_DISTANCE_METERS, isRouteIndexable, publicRouteLink } from "@routess/core";
 
 import { Follow } from "../entities/follow.entity";
 import { Route } from "../entities/route.entity";
@@ -122,9 +122,10 @@ export class ProfilesService {
 export function toProfileRouteDto(route: Route): ProfileRouteDto {
 	return {
 		id: route.id,
-		// Canonical share path segment: public routes use the SEO-friendly id
-		// form; unlisted ones the unguessable token (ids 404 for non-owners).
-		slugId: buildRouteSlugId(route.name, route.visibility === "public" ? route.id : route.shareToken),
+		// Canonical share path segment (ADR 0025). Callers only pass public or
+		// unlisted Routes; a private one falls back to the token form, which
+		// the API refuses to serve.
+		slugId: publicRouteLink(route)?.slugId ?? buildRouteSlugId(route.name, route.shareToken),
 		name: route.name,
 		activity: route.activity ?? null,
 		distance: route.distance ?? null,
