@@ -3,6 +3,7 @@ export * from "./geospatial";
 export * from "./gpx";
 export * from "./indexability";
 export * from "./polyline6";
+export * from "./public-route-link";
 export * from "./routeGeneration";
 export * from "./slug";
 export * from "./staticMapPreview";

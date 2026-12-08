@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
-import Script from "next/script";
 
 import { articlePath, findArticle, SECTION_PATHS, sectionFromPath } from "@/lib/articles";
 import type { Article } from "@/lib/articles/types";
 import { getDict } from "@/lib/content";
-import { HTML_LANG, type Locale, SELF_HOST, SISTER_HOST } from "@/lib/i18n";
-import { serializeJsonLd } from "@/lib/json-ld";
+import { HTML_LANG, type Locale } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale";
+import { localeBase } from "@/lib/locale-context";
+import { breadcrumbJsonLd, localizedPage } from "@/lib/seo";
 
 import { ArticleBlocks, RichTextSpan } from "../../components/ArticleBlocks";
 import { Footer } from "../../components/Footer";
+import { JsonLd } from "../../components/JsonLd";
 import { Nav } from "../../components/Nav";
 
 interface Params {
@@ -25,7 +26,7 @@ function resolve(params: Params, locale: Locale): { article: Article } | { redir
 		// Path belongs to the sister locale: send the visitor to the sister host.
 		const article = findArticle(match.section, match.locale, params.slug);
 		if (!article) return null;
-		return { redirectTo: `https://${SELF_HOST[match.locale]}${articlePath(article, match.locale)}` };
+		return { redirectTo: `${localeBase(match.locale)}${articlePath(article, match.locale)}` };
 	}
 	const article = findArticle(match.section, locale, params.slug);
 	if (!article) return null;
@@ -38,33 +39,17 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 	if (!resolved || "redirectTo" in resolved) return {};
 	const { article } = resolved;
 	const content = article.content[locale];
-	const sisterLocale: Locale = locale === "en" ? "nl" : "en";
-	const url = `https://${SELF_HOST[locale]}${articlePath(article, locale)}`;
-	return {
+	return localizedPage(locale, {
+		pathByLocale: { en: articlePath(article, "en"), nl: articlePath(article, "nl") },
 		title: content.metaTitle,
 		description: content.description,
-		alternates: {
-			canonical: url,
-			languages: {
-				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sisterLocale]]: `https://${SISTER_HOST[locale]}${articlePath(article, sisterLocale)}`,
-				"x-default": `https://routess.com${articlePath(article, "en")}`,
-			},
-		},
-		openGraph: {
-			type: "article",
-			url,
-			siteName: "routess",
-			title: content.metaTitle,
-			description: content.description,
-			publishedTime: article.datePublished,
-			modifiedTime: article.dateModified,
-		},
-	};
+		type: "article",
+		openGraph: { publishedTime: article.datePublished, modifiedTime: article.dateModified },
+	});
 }
 
 function jsonLd(article: Article, locale: Locale, sectionLabel: string) {
-	const base = `https://${SELF_HOST[locale]}`;
+	const base = localeBase(locale);
 	const content = article.content[locale];
 	const url = `${base}${articlePath(article, locale)}`;
 	return {
@@ -81,27 +66,13 @@ function jsonLd(article: Article, locale: Locale, sectionLabel: string) {
 				author: { "@id": `${base}/#org` },
 				publisher: { "@id": `${base}/#org` },
 			},
-			{
-				"@type": "BreadcrumbList",
-				itemListElement: [
-					{ "@type": "ListItem", position: 1, name: "routess", item: `${base}/` },
-					{
-						"@type": "ListItem",
-						position: 2,
-						name: sectionLabel,
-						item: `${base}/${SECTION_PATHS[article.section][locale]}`,
-					},
-					{ "@type": "ListItem", position: 3, name: content.title, item: url },
-				],
-			},
+			breadcrumbJsonLd(locale, [
+				{ name: sectionLabel, path: `/${SECTION_PATHS[article.section][locale]}` },
+				{ name: content.title, path: articlePath(article, locale) },
+			]),
 		],
 	};
 }
-
-const SECTION_LABELS: Record<string, Record<Locale, string>> = {
-	compare: { en: "Compare", nl: "Vergelijk" },
-	guides: { en: "Guides", nl: "Gidsen" },
-};
 
 export default async function ArticlePage({ params }: { params: Promise<Params> }) {
 	const locale = await getLocale();
@@ -111,7 +82,7 @@ export default async function ArticlePage({ params }: { params: Promise<Params> 
 	const { article } = resolved;
 	const content = article.content[locale];
 	const dict = getDict(locale);
-	const sectionLabel = SECTION_LABELS[article.section]?.[locale] ?? article.section;
+	const sectionLabel = dict.sections[article.section].title;
 	return (
 		<>
 			<Nav dict={dict} locale={locale} />
@@ -134,12 +105,7 @@ export default async function ArticlePage({ params }: { params: Promise<Params> 
 				</section>
 			</main>
 			<Footer dict={dict} />
-			<Script
-				id="ld-article"
-				type="application/ld+json"
-				// biome-ignore lint/security/noDangerouslySetInnerHtml: serialized JSON-LD
-				dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd(article, locale, sectionLabel)) }}
-			/>
+			<JsonLd id="ld-article" data={jsonLd(article, locale, sectionLabel)} />
 		</>
 	);
 }

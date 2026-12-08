@@ -1,16 +1,17 @@
 import { formatDistance } from "@routess/core";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
-import Script from "next/script";
 
 import { getDict } from "@/lib/content";
 import { fetchHub, fetchHubRoutes } from "@/lib/hub-api";
 import { type HubActivity, hubPath, isLiveHub } from "@/lib/hubs";
-import { APP_HOST, HTML_LANG, type Locale, SELF_HOST } from "@/lib/i18n";
-import { serializeJsonLd } from "@/lib/json-ld";
+import { APP_HOST, type Locale } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale";
+import { localeBase } from "@/lib/locale-context";
+import { breadcrumbJsonLd, localizedPage } from "@/lib/seo";
 
 import { Footer } from "./Footer";
+import { JsonLd } from "./JsonLd";
 import { Nav } from "./Nav";
 
 // RegionalHub pages (CONTEXT.md "RegionalHub", #236): one page per
@@ -27,37 +28,14 @@ export async function hubMetadata(activity: HubActivity, locale: Locale, rawSlug
 	if (!hub || !isLiveHub(hub.indexableCount)) return {};
 	const dict = getDict(locale);
 	const copy = dict.hub.activities[activity];
-	const sisterLocale: Locale = locale === "en" ? "nl" : "en";
-	const path = hubPath(activity, hub.slug, locale);
-	const url = `https://${SELF_HOST[locale]}${path}`;
 	const title = copy.title.replace("{place}", hub.city);
 	const description = copy.description.replace("{count}", String(hub.indexableCount)).replace("{place}", hub.city);
-	return {
+	return localizedPage(locale, {
+		pathByLocale: { en: hubPath(activity, hub.slug, "en"), nl: hubPath(activity, hub.slug, "nl") },
 		title,
 		description,
-		alternates: {
-			canonical: url,
-			languages: {
-				[HTML_LANG[locale]]: url,
-				[HTML_LANG[sisterLocale]]: `https://${SELF_HOST[sisterLocale]}${hubPath(activity, hub.slug, sisterLocale)}`,
-				"x-default": `https://routess.com${hubPath(activity, hub.slug, "en")}`,
-			},
-		},
-		openGraph: { type: "website", url, siteName: "routess", title, description },
-		twitter: { card: "summary", title, description },
-	};
-}
-
-function jsonLd(title: string, path: string, locale: Locale) {
-	const base = `https://${SELF_HOST[locale]}`;
-	return {
-		"@context": "https://schema.org",
-		"@type": "BreadcrumbList",
-		itemListElement: [
-			{ "@type": "ListItem", position: 1, name: "routess", item: `${base}/` },
-			{ "@type": "ListItem", position: 2, name: title, item: `${base}${path}` },
-		],
-	};
+		twitterCard: "summary",
+	});
 }
 
 export async function RegionalHubPage({
@@ -75,7 +53,7 @@ export async function RegionalHubPage({
 	// keyword belongs to .be, the English one to .com. Cross-host requests get
 	// a 301 to the canonical home so no duplicate content can be indexed.
 	if (locale !== expectedLocale) {
-		permanentRedirect(`https://${SELF_HOST[expectedLocale]}${hubPath(activity, slug, expectedLocale)}`);
+		permanentRedirect(`${localeBase(expectedLocale)}${hubPath(activity, slug, expectedLocale)}`);
 	}
 	if (rawSlug !== slug) permanentRedirect(hubPath(activity, slug, expectedLocale));
 	const hub = await fetchHub(activity, slug);
@@ -209,11 +187,9 @@ export async function RegionalHubPage({
 				</section>
 			</main>
 			<Footer dict={dict} />
-			<Script
+			<JsonLd
 				id="ld-hub"
-				type="application/ld+json"
-				// biome-ignore lint/security/noDangerouslySetInnerHtml: serialized JSON-LD
-				dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd(title, path, expectedLocale)) }}
+				data={{ "@context": "https://schema.org", ...breadcrumbJsonLd(expectedLocale, [{ name: title, path }]) }}
 			/>
 		</>
 	);

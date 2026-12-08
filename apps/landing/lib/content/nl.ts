@@ -1,3 +1,5 @@
+import { FREE_SAVED_ROUTE_LIMIT } from "@routess/core";
+
 import type { Dict } from "./types";
 
 // Parallel rewrite, not a literal translation. The English page is for the
@@ -136,7 +138,7 @@ export const nl: Dict = {
 			"Onbeperkt routes plannen",
 			"3 gegenereerde routes per dag als je aangemeld bent",
 			"GPX import & export",
-			"Tot 5 routes opslaan",
+			`Tot ${FREE_SAVED_ROUTE_LIMIT} routes opslaan`,
 			"Publieke route-deling",
 		],
 		freeCta: "Plan een route",
@@ -288,6 +290,16 @@ export const nl: Dict = {
 			body: "Stippel hem zelf uit in een paar minuten, gratis, en deel hem met een link.",
 		},
 		planYourOwn: "Plan je eigen route",
+	},
+	sections: {
+		compare: {
+			title: "Vergelijk",
+			intro: "Hoe routess zich verhoudt tot andere routeplanners. Eerlijke vergelijkingen, nadelen inbegrepen.",
+		},
+		guides: {
+			title: "Gidsen",
+			intro: "Praktische gidsen voor routes plannen, werken met GPX-bestanden en routes op je toestellen krijgen.",
+		},
 	},
 	meta: {
 		landing: {

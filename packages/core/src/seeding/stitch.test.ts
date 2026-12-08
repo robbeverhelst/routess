@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { Coordinate } from "../types";
-import { pathJumpStats, stitchLooseSegments } from "./stitch";
+import { nearestEndpoint, pathJumpStats, stitchLooseSegments } from "./stitch";
 
 describe("stitchLooseSegments", () => {
 	it("returns an empty path when no piece has two points", () => {
@@ -156,5 +156,46 @@ describe("pathJumpStats", () => {
 			[0.001, 60],
 		]).lengthMeters;
 		expect(atSixty).toBeCloseTo(atEquator / 2, 3);
+	});
+});
+
+describe("nearestEndpoint", () => {
+	const tail: Coordinate = [0, 0];
+
+	it("picks the candidate whose head is nearest, walking it forwards", () => {
+		const far: Coordinate[] = [
+			[5, 5],
+			[6, 6],
+		];
+		const near: Coordinate[] = [
+			[1, 0],
+			[9, 9],
+		];
+		expect(nearestEndpoint(tail, [far, near])).toEqual({ index: 1, reversed: false });
+	});
+
+	it("reverses a candidate whose last point is the nearer end", () => {
+		const piece: Coordinate[] = [
+			[9, 9],
+			[1, 0],
+		];
+		expect(nearestEndpoint(tail, [piece])).toEqual({ index: 0, reversed: true });
+	});
+
+	it("keeps the earlier candidate and its head on ties", () => {
+		const a: Coordinate[] = [
+			[1, 0],
+			[-1, 0],
+		];
+		const b: Coordinate[] = [
+			[0, 1],
+			[0, -1],
+		];
+		expect(nearestEndpoint(tail, [a, b])).toEqual({ index: 0, reversed: false });
+	});
+
+	it("skips empty candidates and falls back to index 0 when none has an endpoint", () => {
+		expect(nearestEndpoint(tail, [[], [[2, 2]]])).toEqual({ index: 1, reversed: false });
+		expect(nearestEndpoint(tail, [[]])).toEqual({ index: 0, reversed: false });
 	});
 });
