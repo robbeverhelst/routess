@@ -9,6 +9,7 @@ import {
 	PUBLIC_ROUTE_SQL,
 	reachableByLink,
 	RouteAccess,
+	visibilityRule,
 	visibleTo,
 } from "src/routes/route-access";
 
@@ -112,6 +113,18 @@ describe("list fragments", () => {
 		expect(reachableByLink()).toEqual({ visibility: { $ne: "private" } });
 		for (const visibility of ["private", "unlisted", "public"] as const) {
 			expect(visibility !== "private").toBe(mayReadRoute(route(visibility), null, "token"));
+		}
+	});
+});
+
+describe("visibilityRule", () => {
+	it("is the same rule for any three-tier resource (Routes and Collections)", () => {
+		for (const visibility of ["private", "unlisted", "public"] as const) {
+			for (const viewer of [{ id: OWNER }, { id: STRANGER }, null]) {
+				for (const by of ["id", "token"] as const) {
+					expect(visibilityRule(OWNER, viewer, visibility, by)).toBe(mayReadRoute(route(visibility), viewer, by));
+				}
+			}
 		}
 	});
 });

@@ -30,11 +30,23 @@ export interface RouteReadSubject {
 	user: { id: number };
 }
 
-// The rule itself, pure, so tests and the Collection tier can share it.
+// The rule itself, pure. Routes and Collections share the three tiers
+// (ADR 0025), so both Modules call this one function and the tiers cannot
+// diverge. By id: the owner, or anyone for `public`. By token: anything but
+// `private`.
+export function visibilityRule(
+	ownerId: number,
+	viewer: Viewer,
+	visibility: RouteVisibility,
+	by: "id" | "token",
+): boolean {
+	if (by === "token") return visibility !== "private";
+	const isOwner = viewer !== null && ownerId === viewer.id;
+	return isOwner || visibility === "public";
+}
+
 export function mayReadRoute(route: RouteReadSubject, viewer: Viewer, by: "id" | "token"): boolean {
-	if (by === "token") return route.visibility !== "private";
-	const isOwner = viewer !== null && route.user.id === viewer.id;
-	return isOwner || route.visibility === "public";
+	return visibilityRule(route.user.id, viewer, route.visibility, by);
 }
 
 // Query fragments for lists, the same rule as mayReadRoute in a form a query
