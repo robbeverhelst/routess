@@ -1,6 +1,6 @@
 {
 	"name": "routess-monorepo",
-	"version": "1.180.23",
+	"version": "1.180.24",
 	"private": true,
 	"workspaces": [
 		"apps/*",
