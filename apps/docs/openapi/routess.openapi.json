@@ -4622,7 +4622,7 @@
 					},
 					"favourite": {
 						"type": "boolean",
-						"description": "Whether the owner marked this route as a favourite"
+						"description": "Whether the owner marked this route as a favourite. Owner only."
 					},
 					"waypoints": {
 						"type": "array",
@@ -4716,7 +4716,6 @@
 					"name",
 					"visibility",
 					"tags",
-					"favourite",
 					"waypoints",
 					"provenance",
 					"forkedFrom",

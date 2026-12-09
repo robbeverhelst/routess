@@ -91,6 +91,32 @@ describe("Route Visibility Integration Tests", () => {
 			await request(app.getHttpServer()).get(`/api/v1/routes/${shareToken}`).expect(404);
 		});
 
+		// Viewer-aware shape (ADR 0027): only the owner's carries the owner-only
+		// fields, so a public Route's link can't outlive a flip to unlisted.
+		it("a stranger reading a public route by id gets no shareToken or favourite; the owner gets both", async () => {
+			const { user, accessToken } = await createTestUserWithAuth(app, { email: "alice@example.com" });
+			const { accessToken: bobToken } = await createTestUserWithAuth(app, { email: "bob@example.com" });
+			const { id, shareToken } = await createRoute(app, user.id, "public");
+
+			const anon = await request(app.getHttpServer()).get(`/api/v1/routes/${id}`).expect(200);
+			expect(anon.body.shareToken).toBeUndefined();
+			expect(anon.body.favourite).toBeUndefined();
+
+			const stranger = await request(app.getHttpServer())
+				.get(`/api/v1/routes/${id}`)
+				.set("Authorization", `Bearer ${bobToken}`)
+				.expect(200);
+			expect(stranger.body.shareToken).toBeUndefined();
+			expect(stranger.body.favourite).toBeUndefined();
+
+			const owner = await request(app.getHttpServer())
+				.get(`/api/v1/routes/${id}`)
+				.set("Authorization", `Bearer ${accessToken}`)
+				.expect(200);
+			expect(owner.body.shareToken).toBe(shareToken);
+			expect(owner.body.favourite).toBe(false);
+		});
+
 		it("anonymous viewer can read a public route", async () => {
 			const { user } = await createTestUserWithAuth(app, { email: "alice@example.com" });
 			const { id } = await createRoute(app, user.id, "public");

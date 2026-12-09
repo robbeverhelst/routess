@@ -26,9 +26,9 @@ import {
 } from "./dto/public-routes-query.dto";
 import type { RouteResponseDto } from "./dto/route-response.dto";
 import type { UpdateRouteDto } from "./dto/update-route.dto";
-import { asViewer, RouteAccess } from "./route-access";
+import { asViewer, RouteAccess, type Viewer } from "./route-access";
 import { applyBbox, type RouteOrigin, RouteWriter } from "./route-writer";
-import { toPublicRouteSummaryDto, toRouteResponseDto } from "./route.mapper";
+import { type RouteResponseOptions, toPublicRouteSummaryDto, toRouteResponseDto } from "./route.mapper";
 import { SurfaceCompositionService } from "./surface-composition.service";
 
 // Exactly what PublicRouteSummaryDto and the Indexable gate read. Loading the
@@ -74,14 +74,14 @@ export class RoutesService {
 		private readonly access: RouteAccess,
 	) {}
 
-	private toResponseDto(route: Route): RouteResponseDto {
-		return toRouteResponseDto(route, this.config.analytics.salt);
+	private toResponseDto(route: Route, viewer: Viewer, options?: RouteResponseOptions): RouteResponseDto {
+		return toRouteResponseDto(route, viewer, this.config.analytics.salt, options);
 	}
 
 	// The User's Route carrying this clientRef, if any (see Route.clientRef).
 	private async findByClientRef(userId: number, clientRef: string): Promise<RouteResponseDto | null> {
 		const existing = await this.em.findOne(Route, { user: userId, clientRef }, { populate: ["user"] });
-		return existing ? this.toResponseDto(existing) : null;
+		return existing ? this.toResponseDto(existing, { id: userId }) : null;
 	}
 
 	async create(createRouteDto: CreateRouteDto, userId: number): Promise<RouteResponseDto> {
@@ -119,7 +119,7 @@ export class RoutesService {
 		} else {
 			origin = { kind: "draft", input, provenance };
 		}
-		return this.toResponseDto(await this.writer.create(userId, origin));
+		return this.toResponseDto(await this.writer.create(userId, origin), { id: userId });
 	}
 
 	async findAll(userId: number, limit: number, offset: number): Promise<{ items: RouteResponseDto[]; total: number }> {
@@ -127,7 +127,7 @@ export class RoutesService {
 			{ user: userId },
 			{ populate: ["user"], orderBy: { createdAt: "DESC" }, limit, offset },
 		);
-		return { items: routes.map((route) => this.toResponseDto(route)), total };
+		return { items: routes.map((route) => this.toResponseDto(route, { id: userId })), total };
 	}
 
 	// findOne (by numeric id): owners see their route regardless of visibility;
@@ -136,14 +136,16 @@ export class RoutesService {
 	// the link" tier; unlisted access goes through findOneByShareToken instead.
 	// Everything else 404s (never 403, to avoid leaking existence).
 	async findOne(id: number, viewerId: number | null): Promise<RouteResponseDto> {
-		return this.toResponseDto(await this.access.readable(asViewer(viewerId), { id }));
+		const viewer = asViewer(viewerId);
+		return this.toResponseDto(await this.access.readable(viewer, { id }), viewer);
 	}
 
 	// Share-link lookup: serves public and unlisted routes to anyone holding
 	// the unguessable token. Private routes 404 even with the token (revoking
 	// a share is as simple as flipping the route back to private).
-	async findOneByShareToken(shareToken: string): Promise<RouteResponseDto> {
-		return this.toResponseDto(await this.access.readable(null, { shareToken }));
+	async findOneByShareToken(shareToken: string, viewerId: number | null = null): Promise<RouteResponseDto> {
+		const viewer = asViewer(viewerId);
+		return this.toResponseDto(await this.access.readable(viewer, { shareToken }), viewer, { viaShareToken: true });
 	}
 
 	// Public route listing behind two gates (CONTEXT.md "Discover"):
@@ -229,7 +231,8 @@ export class RoutesService {
 			{ user: ownerId, visibility: "public" },
 			{ populate: ["user"], orderBy: { createdAt: "DESC" }, limit: 100 },
 		);
-		return routes.map((r) => this.toResponseDto(r));
+		// Publicly cached and identical for every viewer: the stranger shape.
+		return routes.map((r) => this.toResponseDto(r, null));
 	}
 
 	async update(id: number, updateRouteDto: UpdateRouteDto, userId: number): Promise<RouteResponseDto> {
@@ -257,7 +260,7 @@ export class RoutesService {
 		if (geometryChanged || !route.surfaceComposition) {
 			void this.surfaces.deriveForRoute(route.id);
 		}
-		return this.toResponseDto(route);
+		return this.toResponseDto(route, { id: userId });
 	}
 
 	async remove(id: number, userId: number): Promise<void> {

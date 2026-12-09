@@ -217,6 +217,41 @@ describe("Collections Integration Tests", () => {
 		});
 	});
 
+	// ADR 0027 (slice 3 decision): a Collection makes its members readable,
+	// but a stranger never gets a member's own share token.
+	describe("member Route shape", () => {
+		it("gives a stranger no shareToken on unlisted members; the owner keeps them", async () => {
+			const { id } = await createCollection({ visibility: "public" });
+			await request(app.getHttpServer())
+				.put(`/api/v1/collections/${id}/routes`)
+				.set("Authorization", `Bearer ${authToken}`)
+				.send({ routeIds: [publicRoute.id, unlistedRoute.id] })
+				.expect(200);
+
+			const asStranger = await request(app.getHttpServer())
+				.get(`/api/v1/collections/${id}`)
+				.set("Authorization", `Bearer ${otherAuthToken}`)
+				.expect(200);
+			expect(asStranger.body.routes.map((r: { name: string }) => r.name)).toEqual(["Public Route", "Unlisted Route"]);
+			for (const route of asStranger.body.routes) {
+				expect(route.shareToken).toBeUndefined();
+				expect(route.favourite).toBeUndefined();
+			}
+
+			const anonymous = await request(app.getHttpServer()).get(`/api/v1/collections/${id}`).expect(200);
+			for (const route of anonymous.body.routes) expect(route.shareToken).toBeUndefined();
+
+			const asOwner = await request(app.getHttpServer())
+				.get(`/api/v1/collections/${id}`)
+				.set("Authorization", `Bearer ${authToken}`)
+				.expect(200);
+			expect(asOwner.body.routes.map((r: { shareToken: string }) => r.shareToken)).toEqual([
+				publicRoute.shareToken,
+				unlistedRoute.shareToken,
+			]);
+		});
+	});
+
 	// ADR 0012: a soft-deleted Route is gone everywhere, including from the
 	// Collections it sat in, for the owner and strangers alike.
 	describe("soft-deleted member Routes", () => {

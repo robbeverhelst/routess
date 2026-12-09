@@ -492,7 +492,8 @@ export interface ApiRoute {
 	activity?: RouteActivity;
 	visibility: RouteVisibility;
 	tags: string[];
-	favourite: boolean;
+	// Owner only: absent on a Route served to anyone else (ADR 0027).
+	favourite?: boolean;
 	waypoints: Waypoint[];
 	geometry?: [number, number][];
 	distance?: number;
@@ -515,7 +516,9 @@ export interface ApiRoute {
 	forkedFrom?: ApiRouteFork | null;
 	// Unguessable 32-hex handle for share links. Unlisted routes are only
 	// reachable anonymously via this token (numeric ids are public-only).
-	shareToken: string;
+	// Present for the owner and for a Route read by its token; absent for
+	// anyone else, so a public Route's link can't outlive a flip to unlisted.
+	shareToken?: string;
 	user: ApiPublicUser;
 	createdAt: string;
 	updatedAt: string;
