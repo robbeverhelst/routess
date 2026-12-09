@@ -12,11 +12,10 @@ import { RouteShare } from "../entities/route-share.entity";
 import { Route } from "../entities/route.entity";
 import { User } from "../entities/user.entity";
 import type { ProfileSummaryDto } from "../profiles/dto/profile-response.dto";
-import { toProfileRouteDto } from "../profiles/profiles.service";
 import type { RouteResponseDto } from "../routes/dto/route-response.dto";
-import { RouteAccess } from "../routes/route-access";
+import { reachableByLink, RouteAccess, visibleTo } from "../routes/route-access";
 import { RouteWriter } from "../routes/route-writer";
-import { toRouteResponseDto } from "../routes/route.mapper";
+import { toProfileRouteDto, toRouteResponseDto } from "../routes/route.mapper";
 import type { FeedItemDto } from "./dto/feed-item.dto";
 import type { FollowsResponseDto } from "./dto/follows-response.dto";
 import type { NotificationItemDto, NotificationsResponseDto } from "./dto/notification-response.dto";
@@ -109,7 +108,7 @@ export class SocialService {
 			return { items: [], total: 0 };
 		}
 		const [routes, total] = await this.routeRepository.findAndCount(
-			{ user: { $in: followeeIds }, visibility: "public", publishedAt: { $ne: null } },
+			{ ...visibleTo(null), user: { $in: followeeIds }, publishedAt: { $ne: null } },
 			// id tiebreaker: backfilled/bulk publishedAt values collide, and
 			// offset paging over an unstable order skips or repeats routes.
 			{ populate: ["user"], orderBy: { publishedAt: "desc nulls last", id: "DESC" }, limit, offset },
@@ -170,7 +169,7 @@ export class SocialService {
 		// the inbox entry is a live reference, never a stored copy.
 		const routeIds = [...new Set(shares.map((s) => s.route.id))];
 		const routes = routeIds.length
-			? await this.routeRepository.find({ id: { $in: routeIds }, visibility: { $ne: "private" } })
+			? await this.routeRepository.find({ ...reachableByLink(), id: { $in: routeIds } })
 			: [];
 		const routeById = new Map(routes.map((r) => [r.id, r]));
 		return shares.map((share) => this.toShareDto(share, share.sender, routeById.get(share.route.id) ?? null));
@@ -209,7 +208,7 @@ export class SocialService {
 		if (!share) {
 			throw new NotFoundException(`Share with ID ${shareId} not found`);
 		}
-		const source = await this.routeRepository.findOne({ id: share.route.id, visibility: { $ne: "private" } });
+		const source = await this.routeRepository.findOne({ ...reachableByLink(), id: share.route.id });
 		if (!source) {
 			throw new DomainException(409, "CONFLICT", "This route is no longer available", {
 				reason: "route_unavailable",
@@ -237,7 +236,7 @@ export class SocialService {
 		]);
 		const routeIds = [...new Set(shares.map((s) => s.route.id))];
 		const routes = routeIds.length
-			? await this.routeRepository.find({ id: { $in: routeIds }, visibility: { $ne: "private" } })
+			? await this.routeRepository.find({ ...reachableByLink(), id: { $in: routeIds } })
 			: [];
 		const nameById = new Map(routes.map((r) => [r.id, r.name]));
 		const items: NotificationItemDto[] = [

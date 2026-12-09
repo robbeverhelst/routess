@@ -1,8 +1,9 @@
 import { wrap } from "@mikro-orm/core";
-import { buildRouteSlugId, downsampleCoordinates } from "@routess/core";
+import { buildRouteSlugId, downsampleCoordinates, publicRouteLink } from "@routess/core";
 
 import type { Route } from "../entities/route.entity";
 import type { User } from "../entities/user.entity";
+import type { ProfileRouteDto } from "../profiles/dto/profile-response.dto";
 import { toPublicUserDto } from "../users/user.mapper";
 import { PUBLIC_SUMMARY_GEOMETRY_MAX_POINTS, type PublicRouteSummaryDto } from "./dto/public-route-summary.dto";
 import type { RouteResponseDto } from "./dto/route-response.dto";
@@ -113,5 +114,23 @@ export function toPublicRouteSummaryDto(
 				? downsampleCoordinates(route.geometry, PUBLIC_SUMMARY_GEOMETRY_MAX_POINTS)
 				: undefined,
 		user: toPublicUserDto(serializedUser, analyticsSalt),
+	};
+}
+
+// The compact Route card on Profiles, the Feed and RouteShares. It carries
+// the canonical link (ADR 0025) instead of the share token itself.
+export function toProfileRouteDto(route: Route): ProfileRouteDto {
+	return {
+		id: route.id,
+		// Callers only pass public or unlisted Routes; a private one falls back
+		// to the token form, which the API refuses to serve.
+		slugId: publicRouteLink(route)?.slugId ?? buildRouteSlugId(route.name, route.shareToken),
+		name: route.name,
+		activity: route.activity ?? null,
+		distance: route.distance ?? null,
+		duration: route.duration ?? null,
+		elevationGain: route.elevationGain ?? null,
+		publishedAt: route.publishedAt ? route.publishedAt.toISOString() : null,
+		tags: route.tags,
 	};
 }

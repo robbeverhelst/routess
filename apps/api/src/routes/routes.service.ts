@@ -26,8 +26,8 @@ import {
 } from "./dto/public-routes-query.dto";
 import type { RouteResponseDto } from "./dto/route-response.dto";
 import type { UpdateRouteDto } from "./dto/update-route.dto";
-import { asViewer, RouteAccess, type Viewer } from "./route-access";
-import { applyBbox, type RouteOrigin, RouteWriter } from "./route-writer";
+import { asViewer, RouteAccess, type Viewer, visibleTo } from "./route-access";
+import { applyBbox, type RouteOrigin, RouteWriter, stampPublishedAt } from "./route-writer";
 import { type RouteResponseOptions, toPublicRouteSummaryDto, toRouteResponseDto } from "./route.mapper";
 import { SurfaceCompositionService } from "./surface-composition.service";
 
@@ -170,7 +170,7 @@ export class RoutesService {
 			maxDistance: query.maxDistance,
 			bbox: query.bbox ? parseBbox(query.bbox) : undefined,
 		};
-		const where = { visibility: "public", ...publicListingWhere(filters, gate) } as FilterQuery<Route>;
+		const where = { ...visibleTo(null), ...publicListingWhere(filters, gate) } as FilterQuery<Route>;
 
 		// The seeded ExternalRoute layer is unioned in at read time (the ODbL
 		// "Produced Work", ADR 0035). We fetch a window of `offset + limit` from
@@ -228,7 +228,7 @@ export class RoutesService {
 	// explicitly marked discoverable.
 	async findPublicByOwner(ownerId: number): Promise<RouteResponseDto[]> {
 		const routes = await this.routeRepository.find(
-			{ user: ownerId, visibility: "public" },
+			{ ...visibleTo(null), user: ownerId },
 			{ populate: ["user"], orderBy: { createdAt: "DESC" }, limit: 100 },
 		);
 		// Publicly cached and identical for every viewer: the stranger shape.
@@ -239,11 +239,7 @@ export class RoutesService {
 		const route = await this.access.owned({ id: userId }, id);
 		const previousStart = (route.geometry?.[0] ?? route.waypoints[0]?.coord)?.join(",");
 		this.routeRepository.assign(route, updateRouteDto);
-		// PublishedAt: stamped on the first transition to public, never bumped
-		// afterward — re-publishing restores feed position (CONTEXT.md).
-		if (route.visibility === "public" && !route.publishedAt) {
-			route.publishedAt = new Date();
-		}
+		stampPublishedAt(route);
 		const geometryChanged = updateRouteDto.geometry !== undefined || updateRouteDto.waypoints !== undefined;
 		if (geometryChanged) {
 			applyBbox(route);

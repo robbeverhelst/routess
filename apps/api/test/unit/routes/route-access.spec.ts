@@ -3,7 +3,14 @@ import { describe, expect, it } from "bun:test";
 import type { EntityRepository } from "@mikro-orm/core";
 import { NotFoundException } from "@nestjs/common";
 import type { Route, RouteVisibility } from "src/entities/route.entity";
-import { asViewer, mayReadRoute, RouteAccess } from "src/routes/route-access";
+import {
+	asViewer,
+	mayReadRoute,
+	PUBLIC_ROUTE_SQL,
+	reachableByLink,
+	RouteAccess,
+	visibleTo,
+} from "src/routes/route-access";
 
 // RouteAccess through its interface on an in-memory repository. The HTTP
 // paths that use it run in the route-visibility and social integration specs.
@@ -88,5 +95,23 @@ describe("asViewer", () => {
 	it("maps a nullable user id to a Viewer", () => {
 		expect(asViewer(null)).toBeNull();
 		expect(asViewer(7)).toEqual({ id: 7 });
+	});
+});
+
+describe("list fragments", () => {
+	it("visibleTo(null) is public only; a signed-in viewer adds their own Routes", () => {
+		expect(visibleTo(null)).toEqual({ visibility: "public" });
+		expect(visibleTo({ id: OWNER })).toEqual({ $or: [{ visibility: "public" }, { user: OWNER }] });
+	});
+
+	it("the SQL twin names the same predicate as visibleTo(null)", () => {
+		expect(PUBLIC_ROUTE_SQL).toBe(`"visibility" = 'public'`);
+	});
+
+	it("reachableByLink keeps everything but private, like a share-token read", () => {
+		expect(reachableByLink()).toEqual({ visibility: { $ne: "private" } });
+		for (const visibility of ["private", "unlisted", "public"] as const) {
+			expect(visibility !== "private").toBe(mayReadRoute(route(visibility), null, "token"));
+		}
 	});
 });

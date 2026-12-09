@@ -2,6 +2,7 @@ import type { EntityRepository, FilterQuery } from "@mikro-orm/core";
 import { InjectRepository } from "@mikro-orm/nestjs";
 import { Injectable } from "@nestjs/common";
 import {
+	externalRouteLink,
 	INDEXABLE_MIN_DISTANCE_METERS,
 	isRouteIndexable,
 	REGIONAL_HUB_MIN_INDEXABLE_ROUTES,
@@ -11,6 +12,7 @@ import {
 
 import { ExternalRoute } from "../entities/external-route.entity";
 import { Route } from "../entities/route.entity";
+import { visibleTo } from "../routes/route-access";
 import type { RegionalHubDto } from "./dto/regional-hub.dto";
 
 interface HubCandidate {
@@ -65,7 +67,7 @@ export class RegionalHubsService {
 		// The in-memory window is acceptable while the indexable corpus is
 		// small, matching findPublicListing's gate=indexable path.
 		const [routes, externals] = await Promise.all([
-			this.routeRepository.find({ ...prefilter, visibility: "public" } as FilterQuery<Route>, {
+			this.routeRepository.find({ ...prefilter, ...visibleTo(null) } as FilterQuery<Route>, {
 				fields: [...fields, "visibility"],
 				limit: 5000,
 			}),
@@ -73,9 +75,9 @@ export class RegionalHubsService {
 		]);
 
 		const hubs = new Map<string, HubAccumulator>();
-		const accumulate = (candidate: HubCandidate) => {
+		const accumulate = (candidate: HubCandidate, indexable: boolean) => {
 			if (!candidate.placeCity) return;
-			if (!isRouteIndexable({ visibility: "public", ...candidate })) return;
+			if (!indexable) return;
 			const slug = toRouteSlug(candidate.placeCity);
 			if (!slug) return;
 			const entry = hubs.get(slug);
@@ -95,8 +97,8 @@ export class RegionalHubsService {
 			if (candidate.updatedAt > entry.lastModified) entry.lastModified = candidate.updatedAt;
 		};
 
-		for (const route of routes) accumulate(route as HubCandidate);
-		for (const external of externals) accumulate(external as HubCandidate);
+		for (const route of routes) accumulate(route as HubCandidate, isRouteIndexable(route));
+		for (const external of externals) accumulate(external as HubCandidate, externalRouteLink(external).indexable);
 
 		return [...hubs.entries()]
 			.filter(([, hub]) => hub.count >= REGIONAL_HUB_MIN_INDEXABLE_ROUTES)
