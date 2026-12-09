@@ -1,4 +1,4 @@
-import { EntityManager, EntityRepository } from "@mikro-orm/core";
+import type { EntityRepository } from "@mikro-orm/core";
 import { InjectRepository } from "@mikro-orm/nestjs";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { INDEXABLE_MIN_DISTANCE_METERS, isRouteIndexable } from "@routess/core";
@@ -6,7 +6,8 @@ import { INDEXABLE_MIN_DISTANCE_METERS, isRouteIndexable } from "@routess/core";
 import { Follow } from "../entities/follow.entity";
 import { Route } from "../entities/route.entity";
 import { User } from "../entities/user.entity";
-import { PUBLIC_ROUTE_SQL, visibleTo } from "../routes/route-access";
+import { RouteLibraryService } from "../route-library/route-library.service";
+import { visibleTo } from "../routes/route-access";
 import { toProfileRouteDto } from "../routes/route.mapper";
 import type { ProfileResponseDto } from "./dto/profile-response.dto";
 
@@ -24,7 +25,7 @@ export class ProfilesService {
 		private readonly routeRepository: EntityRepository<Route>,
 		@InjectRepository(Follow)
 		private readonly followRepository: EntityRepository<Follow>,
-		private readonly em: EntityManager,
+		private readonly routeLibrary: RouteLibraryService,
 	) {}
 
 	async findByHandle(handle: string, viewerId: number | null): Promise<ProfileResponseDto> {
@@ -41,19 +42,11 @@ export class ProfilesService {
 		);
 		// Stats over public Routes only (CONTEXT.md "Profile"): aggregated in
 		// SQL so they stay correct beyond the listing window.
-		const [statsRows, followers, following] = await Promise.all([
-			this.em.getConnection().execute(
-				`select count(*)::int as count,
-					coalesce(sum("distance"), 0)::float as distance,
-					coalesce(sum("elevation_gain"), 0)::float as elevation
-				from "route"
-				where "user_id" = ? and ${PUBLIC_ROUTE_SQL} and "deleted_at" is null`,
-				[user.id],
-			) as Promise<Array<{ count: number; distance: number; elevation: number }>>,
+		const [stats, followers, following] = await Promise.all([
+			this.routeLibrary.ownerStats(user.id, "public"),
 			this.followRepository.count({ followee: user.id }),
 			this.followRepository.count({ follower: user.id }),
 		]);
-		const stats = statsRows[0] ?? { count: 0, distance: 0, elevation: 0 };
 		// null for anonymous viewers and for the owner (no self-follow).
 		const isFollowing =
 			viewerId === null || viewerId === user.id
@@ -76,7 +69,7 @@ export class ProfilesService {
 			stats: {
 				publicRoutes: stats.count,
 				totalDistance: Math.round(stats.distance),
-				totalElevationGain: Math.round(stats.elevation),
+				totalElevationGain: Math.round(stats.elevationGain),
 				followers,
 				following,
 			},

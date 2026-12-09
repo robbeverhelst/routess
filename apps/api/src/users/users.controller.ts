@@ -45,7 +45,7 @@ export class UsersController {
 	@Get(["me", "profile"])
 	async getProfile(@CurrentUser() currentUser: AuthenticatedUser) {
 		const user = await this.usersService.findOne(currentUser.id);
-		const statistics = await this.routeLibrary.statisticsFor(currentUser.id);
+		const statistics = await this.libraryStatistics(currentUser.id);
 		const hasPassword = await this.emailAuth.userHasPassword(currentUser.id);
 		return toUserProfileDto(user, statistics, this.config.analytics.salt, hasPassword);
 	}
@@ -61,7 +61,7 @@ export class UsersController {
 	@Patch("me")
 	async update(@CurrentUser() currentUser: AuthenticatedUser, @Body() updateUserDto: UpdateCurrentUserDto) {
 		const user = await this.usersService.update(currentUser.id, updateUserDto);
-		const statistics = await this.routeLibrary.statisticsFor(currentUser.id);
+		const statistics = await this.libraryStatistics(currentUser.id);
 		const hasPassword = await this.emailAuth.userHasPassword(currentUser.id);
 		return toUserProfileDto(user, statistics, this.config.analytics.salt, hasPassword);
 	}
@@ -130,8 +130,15 @@ export class UsersController {
 	@Post("me/cancel-deletion")
 	async cancelDeletion(@CurrentUser() currentUser: AuthenticatedUser) {
 		const user = await this.usersService.cancelDeletion(currentUser.id);
-		const statistics = await this.routeLibrary.statisticsFor(currentUser.id);
+		const statistics = await this.libraryStatistics(currentUser.id);
 		const hasPassword = await this.emailAuth.userHasPassword(currentUser.id);
 		return toUserProfileDto(user, statistics, this.config.analytics.salt, hasPassword);
+	}
+
+	// Explicit fields: toUserProfileDto spreads what it is given into the
+	// response, and the library view shows no elevation total.
+	private async libraryStatistics(userId: number): Promise<{ totalRoutes: number; totalDistance: number }> {
+		const stats = await this.routeLibrary.ownerStats(userId, "library");
+		return { totalRoutes: stats.count, totalDistance: stats.distance };
 	}
 }
