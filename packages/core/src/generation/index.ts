@@ -2,6 +2,7 @@ export * from "./anchors";
 export * from "./corridor";
 export * from "./fan";
 export * from "./isochrone";
+export * from "./lifecycle";
 export * from "./scoring";
 export * from "./selection";
 export * from "./snap";
