@@ -2,10 +2,11 @@ import { externalRouteLink, formatDistance, formatDuration, parseRouteSlugId, pu
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 
+import { PUBLIC_API_URL } from "@/lib/api";
 import { type Dict, getDict } from "@/lib/content";
 import { APP_HOST } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale";
-import { fetchExternalRoute, fetchPublicRoute, PUBLIC_API_URL } from "@/lib/route-api";
+import { fetchExternalRoute, fetchPublicRoute } from "@/lib/route-api";
 import { breadcrumbJsonLd, localizedPage, samePath } from "@/lib/seo";
 
 import { Footer } from "../../components/Footer";
