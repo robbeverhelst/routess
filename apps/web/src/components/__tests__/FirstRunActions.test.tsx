@@ -19,11 +19,26 @@ describe("FirstRunActions", () => {
 		useModalsStore.getState().closeModal();
 	});
 
-	it("offers both ways to start a route", () => {
+	it("offers every way to start a route, import included", () => {
 		render(<FirstRunActions />);
 
 		expect(screen.getByRole("button", { name: /plan.loopHeroTitle/ })).toBeTruthy();
+		// routess#377: a user with zero routes can import from the first screen.
+		expect(screen.getByRole("button", { name: /plan.importGpx/ })).toBeTruthy();
 		expect(screen.getByRole("button", { name: /firstRun.drawItMyself/ })).toBeTruthy();
+	});
+
+	it("opens the import modal without dismissing the choices", () => {
+		render(<FirstRunActions />);
+		fireEvent.click(screen.getByRole("button", { name: /plan.importGpx/ }));
+
+		expect(useModalsStore.getState().modal).toBe("import");
+		// A cancelled import leaves the map empty; the choices must still be there.
+		expect(useRedesignSettingsStore.getState().firstRunActionsDismissed).toBe(false);
+		expect(trackEvent).toHaveBeenCalledWith({
+			name: "first_run_action_chosen",
+			properties: { choice: "import" },
+		});
 	});
 
 	it("opens the loop generator and stays dismissed afterwards", () => {
