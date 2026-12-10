@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { EntityManager } from "@mikro-orm/core";
+import { INDEXABLE_MIN_DISTANCE_METERS } from "@routess/core";
 import { Route } from "src/entities/route.entity";
 import { ownerRouteCountSql, RouteLibraryService } from "src/route-library/route-library.service";
 
@@ -109,6 +110,98 @@ describe("RouteLibraryService.publicByOwner", () => {
 				entity: Route,
 				where: { user: 7, visibility: "public" },
 				options: { populate: ["user"], orderBy: { createdAt: "DESC" }, limit: 100 },
+			},
+		]);
+	});
+});
+
+// Rows as the database hands them back after the SQL prefilter; the
+// canonical gate (isRouteIndexable) still has the final word in memory.
+const indexable = (overrides: Record<string, unknown> = {}) => ({
+	name: "Scheldt loop",
+	distance: 25_000,
+	description: "Along the river and back through the fields.",
+	tags: [],
+	visibility: "public",
+	...overrides,
+});
+const belowTheBar = (overrides: Record<string, unknown> = {}) => indexable({ name: "Untitled route", ...overrides });
+
+describe("RouteLibraryService Indexable reads", () => {
+	it("indexableCountFor counts the owner's public Routes that pass the canonical gate, over all of them", async () => {
+		const { library, finds } = makeLibrary([
+			indexable(),
+			belowTheBar(),
+			indexable({ description: "", tags: ["gravel"] }),
+		]);
+
+		expect(await library.indexableCountFor(7)).toBe(2);
+		expect(finds).toEqual([
+			{
+				entity: Route,
+				where: { user: 7, visibility: "public", distance: { $gte: INDEXABLE_MIN_DISTANCE_METERS } },
+				options: { fields: ["id", "name", "distance", "description", "tags", "visibility"] },
+			},
+		]);
+	});
+
+	it("indexableOwners groups Indexable Routes per owner, dated by the newest one", async () => {
+		const newest = new Date("2026-12-01T10:00:00Z");
+		const older = new Date("2026-11-01T10:00:00Z");
+		const { library, finds } = makeLibrary([
+			indexable({ user: { id: 1 }, updatedAt: newest }),
+			belowTheBar({ user: { id: 2 }, updatedAt: newest }),
+			indexable({ user: { id: 1 }, updatedAt: older }),
+			indexable({ user: { id: 2 }, updatedAt: older }),
+		]);
+
+		const owners = await library.indexableOwners();
+
+		expect([...owners.entries()]).toEqual([
+			[1, { count: 2, updatedAt: newest }],
+			[2, { count: 1, updatedAt: older }],
+		]);
+		expect(finds).toEqual([
+			{
+				entity: Route,
+				where: { visibility: "public", distance: { $gte: INDEXABLE_MIN_DISTANCE_METERS } },
+				options: {
+					fields: ["id", "name", "distance", "description", "tags", "visibility", "updatedAt", "user"],
+					orderBy: { updatedAt: "DESC" },
+					limit: 5000,
+				},
+			},
+		]);
+	});
+
+	it("indexableWithPlace reads one activity's public Routes with a Place, gated, in the 5000-row window", async () => {
+		const keep = indexable({ placeCity: "Ghent" });
+		const { library, finds } = makeLibrary([keep, belowTheBar({ placeCity: "Ghent" })]);
+
+		expect(await library.indexableWithPlace("cycle")).toEqual([keep] as never);
+		expect(finds).toEqual([
+			{
+				entity: Route,
+				where: {
+					activity: "cycle",
+					placeCity: { $ne: null },
+					visibility: "public",
+					distance: { $gte: INDEXABLE_MIN_DISTANCE_METERS },
+				},
+				options: {
+					fields: [
+						"name",
+						"distance",
+						"description",
+						"tags",
+						"placeCity",
+						"placeRegion",
+						"placeCountryCode",
+						"updatedAt",
+						"visibility",
+					],
+					limit: 5000,
+				},
 			},
 		]);
 	});
