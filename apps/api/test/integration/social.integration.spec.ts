@@ -84,6 +84,18 @@ describe("Social Integration Tests", () => {
 			expect(res.body.id).toBeUndefined();
 		});
 
+		it("sums public distances in float8, like /users/me, not float4", async () => {
+			// 2^24 + 1 is not a float4: summed as float4 the 1 m Route vanishes.
+			const long = makeRoute(bob, "Very long", "public");
+			long.distance = 16_777_216;
+			const short = makeRoute(bob, "Very short", "public");
+			short.distance = 1;
+			await orm.em.persist([long, short]).flush();
+
+			const res = await api().get("/api/v1/profiles/bob").expect(200);
+			expect(res.body.stats.totalDistance).toBe(16_777_217);
+		});
+
 		it("404s on unknown handles", async () => {
 			await api().get("/api/v1/profiles/ghost").expect(404);
 		});

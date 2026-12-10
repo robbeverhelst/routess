@@ -60,7 +60,7 @@ describe("RouteLibraryService.ownerStats", () => {
 		]);
 	});
 
-	it("public scope: only the owner's public Routes, with the Profile's distance and elevation sums", async () => {
+	it("public scope: only the owner's public Routes, distance summed like the library, plus elevation", async () => {
 		const { library, calls } = makeLibrary([{ count: 2, distance: 40_000.4, elevation: 812.5 }]);
 
 		const stats = await library.ownerStats(9, "public");
@@ -69,13 +69,24 @@ describe("RouteLibraryService.ownerStats", () => {
 		expect(calls).toEqual([
 			{
 				sql: squash(`select count(*)::int as count,
-					coalesce(sum("distance"), 0)::float as distance,
+					coalesce(sum("distance"::text::float8), 0) as distance,
 					coalesce(sum("elevation_gain"), 0)::float as elevation
 					from "route"
 					where "user_id" = ? and "visibility" = 'public' and "deleted_at" is null`),
 				params: [9],
 			},
 		]);
+	});
+
+	it("both scopes sum distance the same way, so /users/me and the Profile cannot disagree on method", async () => {
+		const { library, calls } = makeLibrary([]);
+
+		await library.ownerStats(1, "library");
+		await library.ownerStats(1, "public");
+
+		const distanceSum = (sql: string) => sql.match(/select count\(\*\)::int as count, (.*?) as distance/)?.[1];
+		expect(distanceSum(calls[0].sql)).toBe(`coalesce(sum("distance"::text::float8), 0)`);
+		expect(distanceSum(calls[1].sql)).toBe(distanceSum(calls[0].sql));
 	});
 
 	it("an owner without Routes gets zeros, not undefined", async () => {
