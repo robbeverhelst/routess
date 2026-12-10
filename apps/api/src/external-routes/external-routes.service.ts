@@ -377,7 +377,10 @@ export class ExternalRoutesService {
 			const [candidates, total] = await this.externalRouteRepository.findAndCount(where, {
 				fields: EXTERNAL_SUMMARY_FIELDS,
 				populate: ["source"],
-				orderBy: { updatedAt: "DESC" },
+				// id breaks ties: bulk-seeded rows share updatedAt, and without it
+				// Postgres may order ties differently per LIMIT, so sitemap pages
+				// overlapped (10 routes twice, 10 never; routess.be GSC, 10 Dec).
+				orderBy: { updatedAt: "DESC", id: "DESC" },
 				limit: take,
 			});
 			const items = candidates
@@ -389,7 +392,10 @@ export class ExternalRoutesService {
 		const [rows, total] = await this.externalRouteRepository.findAndCount(where, {
 			fields: EXTERNAL_DISCOVER_FIELDS,
 			populate: ["source"],
-			orderBy: { updatedAt: "DESC" },
+			// id breaks ties: bulk-seeded rows share updatedAt, and without it
+			// Postgres may order ties differently per LIMIT, so sitemap pages
+			// overlapped (10 routes twice, 10 never; routess.be GSC, 10 Dec).
+			orderBy: { updatedAt: "DESC", id: "DESC" },
 			limit: take,
 		});
 		const items = rows.map((r) => toExternalRouteSummaryDto(r, { includeGeometry: true }));

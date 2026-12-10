@@ -212,7 +212,7 @@ export class RoutesService {
 		const [candidates, routeTotal] = await this.routeRepository.findAndCount(where, {
 			fields: INDEXABLE_SUMMARY_FIELDS,
 			populate: ["user"],
-			orderBy: { updatedAt: "DESC" },
+			orderBy: { updatedAt: "DESC", id: "DESC" },
 			limit: take,
 		});
 		const routeItems = candidates
@@ -298,10 +298,23 @@ function indexableSortKey(summary: PublicRouteSummaryDto): number {
 	return summary.updatedAt ? Date.parse(summary.updatedAt) : 0;
 }
 
-function mergeSummariesDesc(
+// ExternalRoute summaries carry a '{slug}-x{id}' slugId (ADR 0025 amendment).
+function isExternalSummary(s: PublicRouteSummaryDto): boolean {
+	return /-x\d+$/.test(s.slugId ?? "");
+}
+
+// Total order for equal sort keys, so every window of the paged sitemap agrees
+// on the order: user Routes before ExternalRoutes, then higher id first.
+export function tieBreak(x: PublicRouteSummaryDto, y: PublicRouteSummaryDto): number {
+	const kx = isExternalSummary(x) ? 1 : 0;
+	const ky = isExternalSummary(y) ? 1 : 0;
+	return kx - ky || y.id - x.id;
+}
+
+export function mergeSummariesDesc(
 	a: PublicRouteSummaryDto[],
 	b: PublicRouteSummaryDto[],
 	keyFn: (s: PublicRouteSummaryDto) => number,
 ): PublicRouteSummaryDto[] {
-	return [...a, ...b].sort((x, y) => keyFn(y) - keyFn(x));
+	return [...a, ...b].sort((x, y) => keyFn(y) - keyFn(x) || tieBreak(x, y));
 }
