@@ -4,6 +4,7 @@ export * from "./fan";
 export * from "./isochrone";
 export * from "./scoring";
 export * from "./selection";
+export * from "./snap";
 export * from "./spur";
 export * from "./surface-anchors";
 export * from "./types";

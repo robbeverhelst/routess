@@ -3,9 +3,9 @@ import { EventEmitter2 } from "@nestjs/event-emitter";
 import {
 	anchoredViaFraction,
 	anchorSnapRadiusKm,
+	bearingAlreadySeen,
 	bikeNetworkFraction,
 	bucketFromValhallaSurface,
-	bucketMatchesPreference,
 	type CandidateEdge,
 	type CandidatePlan,
 	closestPointOnSegment,
@@ -37,6 +37,8 @@ import {
 	type ScoredCandidate,
 	selectDiverseCandidates,
 	singleDetourOffsetKm,
+	snapLocatePoints,
+	snapPlans,
 	snapViasToAnchors,
 	SURFACE_WAVE_TRIGGER_FIT,
 	type SurfaceBucket,
@@ -47,7 +49,6 @@ import {
 
 import {
 	type EngineLeg,
-	type LocatedEdge,
 	RoutingEngine,
 	RoutingNoPathError,
 	RoutingShedError,
@@ -67,22 +68,6 @@ import { nodeKindForActivity, NodeNetworksService } from "./node-networks.servic
 // concurrency cap (which sheds, not queues).
 const MAX_PARALLEL_CANDIDATES = 4;
 
-/** A start that snaps further than this is effectively somewhere else. */
-const MAX_START_SNAP_KM = 0.5;
-
-// A via snapped onto one of these is a guaranteed silly detour (driveways,
-// parking aisles); skip such edges when a better candidate edge exists.
-const BAD_EDGE_USES = new Set(["driveway", "parking_aisle", "parking", "alley", "emergency_access", "drive_through"]);
-
-// Reach = how much network is connected through the edge (capped at 50 by
-// /locate). Tiny values mean a dead-end pocket; the loop would spur in and
-// straight back out.
-const MIN_EDGE_REACH = 10;
-
-// How far around a via /locate searches for an edge on the preferred surface
-// (the surface nudge). Within the via snap allowance, which is ≥500m.
-const SURFACE_NUDGE_RADIUS_M = 500;
-
 // Surface-wave iteration: re-anchor on each new loop's fresh surface, stopping
 // when a round adds little fit. Bounded so a generation can't fan out forever.
 const MAX_WAVE_ROUNDS = 3;
@@ -92,26 +77,6 @@ const WAVE_IMPROVEMENT_EPSILON = 0.05;
 // and-back excursions. Reject any the app would badge as low quality: a clean
 // fan loop beats a gravelly one riddled with dead-ends. (= OVERLAP_WARN_LIMIT.)
 const WAVE_MAX_OVERLAP = OVERLAP_WARN_LIMIT;
-
-function pickViaEdge(edges: LocatedEdge[] | undefined, pref: SurfaceType): LocatedEdge | null {
-	const usable = edges ?? [];
-	if (usable.length === 0) return null;
-	const preferred = usable.filter((e) => !BAD_EDGE_USES.has(e.use ?? "") && e.reach >= MIN_EDGE_REACH);
-	let pool = preferred.length > 0 ? preferred : usable;
-	// The surface nudge: with a strict preference, a farther edge on the right
-	// surface beats the nearest one on the wrong surface; the via then drags
-	// the whole loop onto that network (Valhalla never detours for surface on
-	// its own; vias are the only lever that can).
-	if (pref !== "mixed") {
-		const matching = pool.filter((e) => {
-			const surface = e.surface;
-			return typeof surface === "string" && bucketMatchesPreference(bucketFromValhallaSurface(surface), pref);
-		});
-		if (matching.length > 0) pool = matching;
-	}
-	// Among acceptable edges, nearest to the requested point wins.
-	return pool.reduce((best, e) => ((e.distanceM ?? Infinity) < (best.distanceM ?? Infinity) ? e : best));
-}
 
 interface RoutedLeg {
 	geometry: Coordinate[];
@@ -242,7 +207,7 @@ export class GenerationService {
 		let snappedPlans: CandidatePlan[];
 		try {
 			snappedPlans = await countCall(
-				this.snapPlans(start, plans, request.targetDistanceKm, costing, request.preferences.surfacePreference, end),
+				this.locateAndSnap(start, plans, request.targetDistanceKm, costing, request.preferences.surfacePreference, end),
 			);
 		} catch (err) {
 			if (err instanceof GenerationFailure) return fail(err.failureCode);
@@ -352,7 +317,7 @@ export class GenerationService {
 		return { pool, required, snapRadiusKm: anchorSnapRadiusKm(request.targetDistanceKm), networkFitMode };
 	}
 
-	private async snapPlans(
+	private async locateAndSnap(
 		start: Coordinate,
 		plans: CandidatePlan[],
 		targetDistanceKm: number,
@@ -360,62 +325,14 @@ export class GenerationService {
 		surfacePreference: SurfaceType,
 		end?: Coordinate,
 	): Promise<CandidatePlan[]> {
-		// A strict surface preference widens the via search so /locate returns
-		// every edge within the nudge radius, not just the nearest; pickViaEdge
-		// then snaps onto the preferred surface when one is in range.
-		const viaRadius = surfacePreference === "mixed" ? undefined : SURFACE_NUDGE_RADIUS_M;
-		const locations = [
-			{ lat: start[1], lon: start[0] },
-			...(end ? [{ lat: end[1], lon: end[0] }] : []),
-			...plans.flatMap((plan) =>
-				plan.viaPoints.map(([lon, lat]) => (viaRadius ? { lat, lon, radiusM: viaRadius } : { lat, lon })),
-			),
-		];
-
-		const results = await this.engine.locate(locations, costing, "generation");
-
-		const snappedCoord = (result: { edges: LocatedEdge[] } | undefined, pref: SurfaceType): Coordinate | null =>
-			pickViaEdge(result?.edges, pref)?.coordinate ?? null;
-
-		// /locate snaps generously (a point in open water correlates to a road
-		// kilometers away), so presence of an edge is not enough: a snap that
-		// moved the point too far would silently distort the loop instead of
-		// failing honestly. Vias may drift up to half the loop radius; the
-		// start barely at all (the user picked it deliberately).
-		const radius = loopRadiusKm(targetDistanceKm);
-		const maxViaSnapKm = Math.max(0.5, radius / 2);
-
-		// Start and end never surface-nudge: the user picked them deliberately.
-		const snappedStart = snappedCoord(results[0], "mixed");
-		if (!snappedStart || haversineDistance(start, snappedStart) > MAX_START_SNAP_KM) {
-			throw new GenerationFailure("start_not_routable");
-		}
-		if (end) {
-			const snappedEnd = snappedCoord(results[1], "mixed");
-			if (!snappedEnd || haversineDistance(end, snappedEnd) > MAX_START_SNAP_KM) {
-				throw new GenerationFailure("end_not_routable");
-			}
-		}
-
-		const snapped: CandidatePlan[] = [];
-		let cursor = end ? 2 : 1;
-		for (const plan of plans) {
-			const vias: Coordinate[] = [];
-			let viable = true;
-			for (let i = 0; i < plan.viaPoints.length; i++) {
-				const coord = snappedCoord(results[cursor + i], surfacePreference);
-				if (!coord || haversineDistance(plan.viaPoints[i], coord) > maxViaSnapKm) {
-					viable = false;
-					break;
-				}
-				vias.push(coord);
-			}
-			cursor += plan.viaPoints.length;
-			// viaAnchors indexes stay aligned: /locate snapping moves coordinates
-			// but never reorders or drops individual vias within a viable plan.
-			if (viable) snapped.push({ bearingDeg: plan.bearingDeg, viaPoints: vias, viaAnchors: plan.viaAnchors });
-		}
-		return snapped;
+		const located = await this.engine.locate(
+			snapLocatePoints(start, plans, surfacePreference, end),
+			costing,
+			"generation",
+		);
+		const result = snapPlans(plans, located, { start, end, targetDistanceKm, surfacePreference });
+		if ("failure" in result) throw new GenerationFailure(result.failure);
+		return result.plans;
 	}
 
 	private async routeAndScore(
@@ -480,7 +397,7 @@ export class GenerationService {
 		for (let round = 0; round < MAX_WAVE_ROUNDS; round++) {
 			const surfaceAnchors = collectSurfaceAnchors(pool, pref, start, request.targetDistanceKm);
 			const plans = planSurfaceAnchoredCandidates(start, surfaceAnchors, request.targetDistanceKm).filter(
-				(plan) => !this.bearingAlreadySeen(plan.bearingDeg, request.excludeBearings),
+				(plan) => !bearingAlreadySeen(plan.bearingDeg, request.excludeBearings),
 			);
 			// Anchor vias are midpoints of edges already traversed: on the network
 			// by construction (no snap pass), and re-planning for distance would
@@ -527,7 +444,7 @@ export class GenerationService {
 
 		let snapped: CandidatePlan[];
 		try {
-			snapped = await countCall(this.snapPlans(start, wavePlans, request.targetDistanceKm, costing, pref));
+			snapped = await countCall(this.locateAndSnap(start, wavePlans, request.targetDistanceKm, costing, pref));
 		} catch {
 			// The wave is opportunistic; the fan's candidates stand on their own.
 			return [];
@@ -569,7 +486,7 @@ export class GenerationService {
 			plans = plans.map((plan) => applyAnchors(plan, anchors, start));
 
 			const snapped = await countCall(
-				this.snapPlans(start, plans, request.targetDistanceKm, costing, request.preferences.surfacePreference),
+				this.locateAndSnap(start, plans, request.targetDistanceKm, costing, request.preferences.surfacePreference),
 			);
 			if (snapped.length === 0) return [];
 			return await this.routeAndScore(snapped, start, request, costing, anchors, countCall);
@@ -578,15 +495,6 @@ export class GenerationService {
 			this.logger.warn(`Isochrone fallback failed: ${(err as Error).message}`);
 			return [];
 		}
-	}
-
-	/** A regenerated anchored candidate would rebuild near the same bearing; skip it. */
-	private bearingAlreadySeen(bearingDeg: number, excludeBearings: number[] | undefined): boolean {
-		const delta = (a: number, b: number) => {
-			const d = Math.abs(a - b) % 360;
-			return d > 180 ? 360 - d : d;
-		};
-		return (excludeBearings ?? []).some((seen) => delta(bearingDeg, seen) < 10);
 	}
 
 	private async buildCandidate(
