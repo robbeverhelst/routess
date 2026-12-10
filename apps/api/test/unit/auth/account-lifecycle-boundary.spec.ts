@@ -25,11 +25,6 @@ const NOT_ACCOUNT_LIFECYCLE: Record<string, { count: number; reason: string }> =
 	"admin/admin.service.ts": { count: 2, reason: "single-Route moderation: soft-delete and restore one Route" },
 };
 
-// Copies the migration has not reached yet; each slice shrinks this list.
-const PENDING: Record<string, { count: number; reason: string }> = {
-	"auth/auth.service.ts": { count: 3, reason: "Google sign-in revive (slice 3)" },
-};
-
 function stripComments(source: string): string {
 	return source.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
 }
@@ -49,7 +44,7 @@ async function writeCounts(): Promise<Map<string, number>> {
 describe("User account transitions live in AccountLifecycle", () => {
 	it("no module outside AccountLifecycle writes a User's deletion state or bulk-cascades Routes", async () => {
 		const counts = await writeCounts();
-		const allowed = { ...NOT_ACCOUNT_LIFECYCLE, ...PENDING };
+		const allowed = NOT_ACCOUNT_LIFECYCLE;
 		const unexpected = [...counts].filter(([file, n]) => allowed[file]?.count !== n);
 		const stale = Object.entries(allowed).filter(([file, { count }]) => (counts.get(file) ?? 0) !== count);
 		// A stale entry means a copy was removed: lower or drop it here.

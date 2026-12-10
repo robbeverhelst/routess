@@ -19,6 +19,7 @@ import {
 } from "../telemetry/domain-events";
 import { generateUniqueHandle, isHandleUniqueViolation } from "../users/handle.util";
 import { toUserResponseDto } from "../users/user.mapper";
+import { desiredRole } from "./account-lifecycle";
 import type { AuthResponseDto } from "./dto";
 import { PasswordService } from "./password.service";
 import { SessionService } from "./session.service";
@@ -138,7 +139,7 @@ export class EmailAuthService {
 			throw new ConflictException("An account with this email already exists.");
 		}
 
-		const desiredRole = this.resolveDesiredRole(claimed.email);
+		const role = desiredRole(this.config.auth.adminEmails, claimed.email);
 		const localPart = claimed.email.split("@")[0] ?? claimed.email;
 		const user = this.userRepository.create({
 			email: claimed.email,
@@ -148,7 +149,7 @@ export class EmailAuthService {
 			// into public URLs).
 			handle: await generateUniqueHandle(this.em, localPart, claimed.email),
 			isEmailVerified: true,
-			role: desiredRole ?? "user",
+			role: role ?? "user",
 			deletionStatus: "active",
 			weeklyDigestOptInAt: claimed.weekly_digest_opt_in ? new Date() : null,
 		});
@@ -362,12 +363,6 @@ export class EmailAuthService {
 			provider: "email",
 			result,
 		} satisfies AuthLoginAttemptedEvent);
-	}
-
-	private resolveDesiredRole(email: string): "user" | "admin" | null {
-		const allowlist = this.config.auth.adminEmails;
-		if (allowlist.length === 0) return null;
-		return allowlist.includes(email.toLowerCase()) ? "admin" : "user";
 	}
 
 	private normaliseUserAgent(value: string | string[] | undefined): string | undefined {
