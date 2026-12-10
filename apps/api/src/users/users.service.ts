@@ -5,17 +5,10 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { isValidHandle, mergeUserPreferences } from "@routess/core";
 
-import { AnalyticsErasureService } from "../analytics/analytics-erasure.service";
-import { AccountLifecycle } from "../auth/account-lifecycle";
-import { SessionService } from "../auth/session.service";
-import { Route } from "../entities/route.entity";
+import { AccountLifecycle, SELF_DELETE_GRACE_DAYS } from "../auth/account-lifecycle";
 import { User } from "../entities/user.entity";
 import type { UpdateCurrentUserDto } from "./dto/update-current-user.dto";
 import { isHandleUniqueViolation } from "./handle.util";
-
-// Days of grace between self-initiated deletion and the hard-delete cron.
-// Per ADR 0017. If you change this, update the ADR + UI copy + tests.
-const SELF_DELETE_GRACE_DAYS = 30;
 
 @Injectable()
 export class UsersService {
@@ -24,11 +17,7 @@ export class UsersService {
 	constructor(
 		@InjectRepository(User)
 		private readonly userRepository: EntityRepository<User>,
-		@InjectRepository(Route)
-		private readonly routeRepository: EntityRepository<Route>,
 		private readonly em: EntityManager,
-		private readonly sessionService: SessionService,
-		private readonly analyticsErasure: AnalyticsErasureService,
 		private readonly accountLifecycle: AccountLifecycle,
 	) {}
 
@@ -86,26 +75,11 @@ export class UsersService {
 		return user;
 	}
 
-	// Self-initiated deletion (ADR 0017). Sets deletionStatus = pending and the
-	// requested timestamp, soft-deletes the user + their routes, and revokes all
-	// sessions. The hardDeleteExpiredAccounts cron later hard-deletes after the
-	// grace window. Distinct from admin-driven soft-delete (ADR 0016) which
-	// leaves deletionStatus = 'active' and is reversible by relogin.
+	// Self-initiated deletion (ADR 0017); see AccountLifecycle.requestErasure.
+	// Distinct from admin-driven soft-delete (ADR 0016), which leaves
+	// deletionStatus = 'active' and is reversible by relogin.
 	async remove(id: number): Promise<void> {
-		const user = await this.findOne(id);
-		const now = new Date();
-		user.deletedAt = now;
-		user.deletionStatus = "pending_hard_delete";
-		user.deletionRequestedAt = now;
-
-		const routes = await this.routeRepository.find({ user: id });
-		for (const route of routes) {
-			route.deletedAt = now;
-		}
-
-		await this.em.persist(user).flush();
-		await this.em.flush();
-		await this.sessionService.invalidateUserSessions(id);
+		await this.accountLifecycle.requestErasure(id);
 	}
 
 	// Cancel a pending self-deletion (ADR 0017); see AccountLifecycle.
@@ -128,43 +102,6 @@ export class UsersService {
 	// Hard-deletes users whose self-initiated deletion grace window has expired.
 	// Returns the number of users deleted. Safe to call manually (e.g. in tests).
 	async hardDeleteExpiredAccounts(): Promise<number> {
-		const cutoff = new Date(Date.now() - SELF_DELETE_GRACE_DAYS * 24 * 60 * 60 * 1000);
-		const expired = await this.userRepository.find(
-			{
-				deletionStatus: "pending_hard_delete",
-				deletionRequestedAt: { $lt: cutoff },
-			},
-			{ filters: { softDelete: false } },
-		);
-		if (expired.length === 0) return 0;
-
-		const ids = expired.map((u) => u.id);
-
-		// Erase the behavioural trail before the row goes, since the hash is
-		// derived from the user id. Best-effort: a broken Umami must not strand
-		// accounts in the pending state forever (ADR-0020).
-		for (const id of ids) {
-			const erased = await this.analyticsErasure.eraseUserEvents(id);
-			if (erased !== null) {
-				this.logger.log(`Erased ${erased} ProductEvents for user ${id}`);
-			}
-		}
-
-		// Hard-delete in FK-safe order: owned rows whose foreign keys have no
-		// ON DELETE rule (routes, collections, access tokens, sessions) go
-		// first, then the user. Bypasses the soft-delete filter by using raw SQL
-		// with explicit ids. Collection entries, shares, follows, auth methods,
-		// verification tokens and entitlements cascade with the user or route;
-		// payment and admin audit rows stay with the user cleared (ADR 0039). One
-		// transaction, so a failure leaves every account intact for the next run.
-		const placeholders = ids.map(() => "?").join(",");
-		await this.em.transactional(async (em) => {
-			for (const table of ["route", "collection", "personal_access_token", "session"]) {
-				await em.execute(`delete from "${table}" where "user_id" in (${placeholders})`, ids);
-			}
-			await em.execute(`delete from "user" where "id" in (${placeholders})`, ids);
-		});
-		this.em.clear();
-		return expired.length;
+		return this.accountLifecycle.purgeExpiredErasures();
 	}
 }

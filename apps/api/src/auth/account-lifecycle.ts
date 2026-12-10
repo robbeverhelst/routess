@@ -1,7 +1,14 @@
-import { EntityManager } from "@mikro-orm/core";
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { EntityManager } from "@mikro-orm/postgresql";
+import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 
+import { AnalyticsErasureService } from "../analytics/analytics-erasure.service";
+import { Route } from "../entities/route.entity";
 import { User } from "../entities/user.entity";
+import { SessionService } from "./session.service";
+
+// Days of grace between self-initiated deletion and the hard delete.
+// Per ADR 0017. If you change this, update the ADR + UI copy + tests.
+export const SELF_DELETE_GRACE_DAYS = 30;
 
 // The User account lifecycle (ADR 0016 soft delete, ADR 0017 self-initiated
 // erasure) in one place. A User is `active`, soft-deleted by an admin
@@ -14,7 +21,56 @@ import { User } from "../entities/user.entity";
 // deleted Users, and UsersModule already imports AuthModule.
 @Injectable()
 export class AccountLifecycle {
-	constructor(private readonly em: EntityManager) {}
+	private readonly logger = new Logger(AccountLifecycle.name);
+
+	constructor(
+		private readonly em: EntityManager,
+		private readonly sessionService: SessionService,
+		private readonly analyticsErasure: AnalyticsErasureService,
+	) {}
+
+	// Admin moderation soft delete (ADR 0016). Status stays `active`, so the
+	// User comes back on relogin or admin restore. Soft-deletes the Routes that
+	// are still live and revokes every session.
+	async softDelete(userId: number): Promise<void> {
+		const user = await this.em.findOne(User, { id: userId });
+		if (!user) throw new NotFoundException(`User ${userId} not found`);
+
+		const now = new Date();
+		user.deletedAt = now;
+		await this.em
+			.getConnection()
+			.execute(`update "route" set "deleted_at" = ? where "user_id" = ? and "deleted_at" is null`, [now, userId]);
+		await this.em.persist(user).flush();
+		await this.sessionService.invalidateUserSessions(userId, "admin_revoked");
+	}
+
+	// The User asks to be erased (ADR 0017): `pending_hard_delete` with the
+	// request time, the User and their live Routes soft-deleted, every session
+	// revoked. purgeExpiredErasures hard-deletes after the grace window.
+	//
+	// This cascade goes through the ORM, so the Routes' updated_at moves; the
+	// admin cascade above is one SQL statement and leaves it alone. Kept as is
+	// until that difference is decided.
+	async requestErasure(userId: number): Promise<void> {
+		const user = await this.em.findOne(User, { id: userId });
+		if (!user) {
+			throw new NotFoundException(`User with ID ${userId} not found`);
+		}
+		const now = new Date();
+		user.deletedAt = now;
+		user.deletionStatus = "pending_hard_delete";
+		user.deletionRequestedAt = now;
+
+		const routes = await this.em.find(Route, { user: userId });
+		for (const route of routes) {
+			route.deletedAt = now;
+		}
+
+		await this.em.persist(user).flush();
+		await this.em.flush();
+		await this.sessionService.invalidateUserSessions(userId);
+	}
 
 	// Admin restore (ADR 0016): clears the soft delete and, if the User had
 	// asked to be erased, cancels that too. Revives every Route the User owns.
@@ -54,6 +110,50 @@ export class AccountLifecycle {
 	async undelete(userId: number): Promise<void> {
 		await this.em.getConnection().execute(`update "user" set "deleted_at" = null where "id" = ?`, [userId]);
 		await this.reviveRoutes(userId);
+	}
+
+	// Hard-deletes Users whose erasure grace window has passed. Returns how
+	// many went. Safe to call manually (e.g. in tests).
+	async purgeExpiredErasures(): Promise<number> {
+		const cutoff = new Date(Date.now() - SELF_DELETE_GRACE_DAYS * 24 * 60 * 60 * 1000);
+		const expired = await this.em.find(
+			User,
+			{
+				deletionStatus: "pending_hard_delete",
+				deletionRequestedAt: { $lt: cutoff },
+			},
+			{ filters: { softDelete: false } },
+		);
+		if (expired.length === 0) return 0;
+
+		const ids = expired.map((u) => u.id);
+
+		// Erase the behavioural trail before the row goes, since the hash is
+		// derived from the user id. Best-effort: a broken Umami must not strand
+		// accounts in the pending state forever (ADR-0020).
+		for (const id of ids) {
+			const erased = await this.analyticsErasure.eraseUserEvents(id);
+			if (erased !== null) {
+				this.logger.log(`Erased ${erased} ProductEvents for user ${id}`);
+			}
+		}
+
+		// Hard-delete in FK-safe order: owned rows whose foreign keys have no
+		// ON DELETE rule (routes, collections, access tokens, sessions) go
+		// first, then the user. Bypasses the soft-delete filter by using raw SQL
+		// with explicit ids. Collection entries, shares, follows, auth methods,
+		// verification tokens and entitlements cascade with the user or route;
+		// payment and admin audit rows stay with the user cleared (ADR 0039). One
+		// transaction, so a failure leaves every account intact for the next run.
+		const placeholders = ids.map(() => "?").join(",");
+		await this.em.transactional(async (em) => {
+			for (const table of ["route", "collection", "personal_access_token", "session"]) {
+				await em.execute(`delete from "${table}" where "user_id" in (${placeholders})`, ids);
+			}
+			await em.execute(`delete from "user" where "id" in (${placeholders})`, ids);
+		});
+		this.em.clear();
+		return expired.length;
 	}
 
 	// Every Route the User owns comes back, including ones they had deleted

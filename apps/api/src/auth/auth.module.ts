@@ -6,6 +6,7 @@ import { JwtModule } from "@nestjs/jwt";
 import { PassportModule } from "@nestjs/passport";
 import { ScheduleModule } from "@nestjs/schedule";
 
+import { AnalyticsModule } from "../analytics/analytics.module";
 import { BillingModule } from "../billing/billing.module";
 import type { AppConfig } from "../config/app-config";
 import { APP_CONFIG, ConfigModule } from "../config/config.module";
@@ -32,6 +33,7 @@ import { PatBearerStrategy } from "./strategies/pat-bearer.strategy";
 
 @Module({
 	imports: [
+		AnalyticsModule,
 		ConfigModule,
 		EmailModule,
 		BillingModule,
