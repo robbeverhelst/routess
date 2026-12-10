@@ -45,7 +45,7 @@ const REMAINING: Record<string, { count: number; reason: string }> = {
 	"social/social.service.ts": { count: 1, reason: "single-Route access for RouteShare; RouteAccess (#1)" },
 	"places/places.service.ts": { count: 2, reason: "derived Place write-back for one Route and its backfill" },
 	"places/regional-hubs.service.ts": { count: 1, reason: "Indexable candidates per Place; read model slice 3" },
-	"profiles/profiles.service.ts": { count: 1, reason: "public Routes and Indexable candidates; read model slices 2-3" },
+	"profiles/profiles.service.ts": { count: 1, reason: "Indexable candidates; read model slice 3" },
 	"routing/cues.service.ts": { count: 1, reason: "loads one Route by id for its navigation cues" },
 	"telemetry/metrics.service.ts": { count: 1, reason: "startup counters for the business metrics" },
 	"users/data-export.service.ts": { count: 1, reason: "the owner's whole library for export; read model slice 4" },

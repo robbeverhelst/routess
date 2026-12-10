@@ -1,8 +1,8 @@
-import { EntityManager } from "@mikro-orm/core";
+import { EntityManager, type FindOptions } from "@mikro-orm/core";
 import { Injectable } from "@nestjs/common";
 
 import { Route } from "../entities/route.entity";
-import { PUBLIC_ROUTE_SQL } from "../routes/route-access";
+import { PUBLIC_ROUTE_SQL, visibleTo } from "../routes/route-access";
 
 // The Route read model: the reads other modules make over the "route" table,
 // so they ask a question ("how many Routes has this owner saved?") instead of
@@ -53,6 +53,22 @@ export function ownerRouteCountSql(userAlias: string): string {
 	return `(select count(*)::int from "route" r where r."user_id" = ${userAlias}."id" and r."deleted_at" is null)`;
 }
 
+// The two places a stranger browses one owner's public Routes, each with the
+// order and window its surface was built with:
+// - profile: the Profile page (`/profiles/:handle`), newest PublishedAt first
+//   (CONTEXT.md "PublishedAt"), id as the tiebreaker so paging over backfilled
+//   or bulk-published ties neither skips nor repeats; 50 Routes.
+// - browse: `/routes/by-user/:id`, newest created first, 100 Routes, with the
+//   owner loaded for the response's embedded user.
+// They disagree on order and window by history; both are kept until someone
+// picks one.
+export type PublicByOwnerView = "profile" | "browse";
+
+const PUBLIC_BY_OWNER: Record<PublicByOwnerView, FindOptions<Route, "user">> = {
+	profile: { orderBy: { publishedAt: "desc nulls last", id: "DESC" }, limit: 50 },
+	browse: { populate: ["user"], orderBy: { createdAt: "DESC" }, limit: 100 },
+};
+
 @Injectable()
 export class RouteLibraryService {
 	constructor(private readonly em: EntityManager) {}
@@ -66,6 +82,12 @@ export class RouteLibraryService {
 		const row = rows[0];
 		if (!row) return { count: 0, distance: 0, elevationGain: 0 };
 		return { count: row.count, distance: row.distance, elevationGain: row.elevation };
+	}
+
+	// The owner's public Routes for one surface. Unlisted and private Routes
+	// never appear: being discoverable is what `public` means (ADR 0027).
+	publicByOwner(ownerId: number, view: PublicByOwnerView): Promise<Route[]> {
+		return this.em.find(Route, { ...visibleTo(null), user: ownerId }, PUBLIC_BY_OWNER[view]) as Promise<Route[]>;
 	}
 
 	// How many Routes the owner has saved (the RouteLibrary's size). Pass the

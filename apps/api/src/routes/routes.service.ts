@@ -15,6 +15,7 @@ import { APP_CONFIG } from "../config/config.module";
 import { Route } from "../entities/route.entity";
 import { ExternalRoutesService } from "../external-routes/external-routes.service";
 import { PlacesService } from "../places/places.service";
+import { RouteLibraryService } from "../route-library/route-library.service";
 import { ROUTE_DELETED, type RouteDeletedEvent } from "../telemetry/domain-events";
 import type { CreateRouteDto } from "./dto/create-route.dto";
 import type { PublicRouteSummaryDto } from "./dto/public-route-summary.dto";
@@ -72,6 +73,7 @@ export class RoutesService {
 		private readonly externalRoutes: ExternalRoutesService,
 		private readonly writer: RouteWriter,
 		private readonly access: RouteAccess,
+		private readonly routeLibrary: RouteLibraryService,
 	) {}
 
 	private toResponseDto(route: Route, viewer: Viewer, options?: RouteResponseOptions): RouteResponseDto {
@@ -227,10 +229,7 @@ export class RoutesService {
 	// 'unlisted' so that "browse Alice's routes" only surfaces Routes she has
 	// explicitly marked discoverable.
 	async findPublicByOwner(ownerId: number): Promise<RouteResponseDto[]> {
-		const routes = await this.routeRepository.find(
-			{ ...visibleTo(null), user: ownerId },
-			{ populate: ["user"], orderBy: { createdAt: "DESC" }, limit: 100 },
-		);
+		const routes = await this.routeLibrary.publicByOwner(ownerId, "browse");
 		// Publicly cached and identical for every viewer: the stranger shape.
 		return routes.map((r) => this.toResponseDto(r, null));
 	}
