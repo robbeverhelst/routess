@@ -1,4 +1,4 @@
-import type { RouteVisibility } from "@routess/core";
+import type { RouteActivity, RouteVisibility } from "@routess/core";
 
 import { apiGet, apiGetPage } from "./api";
 
@@ -6,7 +6,7 @@ export interface PublicRoute {
 	id: number;
 	name: string;
 	description?: string;
-	activity?: "run" | "cycle" | "walk";
+	activity?: RouteActivity;
 	visibility: RouteVisibility;
 	tags: string[];
 	waypoints: Array<{ coord: [number, number] }>;
@@ -50,7 +50,7 @@ export interface PublicExternalRoute {
 	slugId: string;
 	name: string;
 	description?: string;
-	activity?: "run" | "cycle" | "walk";
+	activity?: RouteActivity;
 	tags: string[];
 	geometry: [number, number][];
 	distance?: number;

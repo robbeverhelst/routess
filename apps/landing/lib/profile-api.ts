@@ -1,3 +1,5 @@
+import type { RouteActivity } from "@routess/core";
+
 import { apiGet } from "./api";
 
 // Server-side profile fetches for the /u/{handle} pages and the sitemap.
@@ -7,7 +9,7 @@ export interface PublicProfileRoute {
 	// Canonical /r/{slugId} path segment, server-computed.
 	slugId: string;
 	name: string;
-	activity?: "run" | "cycle" | "walk" | null;
+	activity?: RouteActivity | null;
 	distance?: number | null;
 	elevationGain?: number | null;
 	publishedAt?: string | null;

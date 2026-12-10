@@ -1,4 +1,11 @@
-import { externalRouteLink, formatDistance, formatDuration, parseRouteSlugId, publicRouteLink } from "@routess/core";
+import {
+	externalRouteLink,
+	formatDistance,
+	formatDuration,
+	parseRouteSlugId,
+	publicRouteLink,
+	type RouteActivity,
+} from "@routess/core";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 
@@ -24,7 +31,7 @@ interface Params {
 interface RouteView {
 	name: string;
 	description?: string;
-	activity?: "run" | "cycle" | "walk";
+	activity?: RouteActivity;
 	tags: string[];
 	distance?: number;
 	duration?: number;
