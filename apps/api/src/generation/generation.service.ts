@@ -5,7 +5,6 @@ import {
 	anchorSnapRadiusKm,
 	bearingAlreadySeen,
 	bikeNetworkFraction,
-	bucketFromValhallaSurface,
 	type CandidateEdge,
 	type CandidatePlan,
 	closestPointOnSegment,
@@ -41,7 +40,7 @@ import {
 	snapPlans,
 	snapViasToAnchors,
 	SURFACE_WAVE_TRIGGER_FIT,
-	type SurfaceBucket,
+	surfaceMeters,
 	type SurfaceType,
 	valhallaCostingFromPreferences,
 	type ValhallaCostingRequest,
@@ -536,7 +535,7 @@ export class GenerationService {
 		// via). Move such vias to the pinch junction and route once more; the
 		// loop then passes through naturally. Score decides which version wins.
 		const repair = repairSpurVias(routed.geometry, activePlan.viaPoints, request.targetDistanceKm);
-		let scored = await this.scoreRouted(activePlan, routed, request, anchors, countCall, options.end);
+		let scored = await this.scoreRouted(activePlan, routed, request, costing, anchors, countCall, options.end);
 		// A must-pass via is the user's explicit choice; repair never moves it,
 		// even when it pinches. Pool-snapped vias may move but lose their ref.
 		const repairedVias = repair.viaPoints.map((point, i) =>
@@ -552,7 +551,15 @@ export class GenerationService {
 			};
 			const rerouted = await countCall(this.routeLoop(repairedPlan, start, costing, options.end));
 			if (rerouted) {
-				const repairedScored = await this.scoreRouted(repairedPlan, rerouted, request, anchors, countCall, options.end);
+				const repairedScored = await this.scoreRouted(
+					repairedPlan,
+					rerouted,
+					request,
+					costing,
+					anchors,
+					countCall,
+					options.end,
+				);
 				if (repairedScored.score.total > scored.score.total) scored = repairedScored;
 			}
 		}
@@ -563,17 +570,12 @@ export class GenerationService {
 		plan: CandidatePlan,
 		routed: RoutedLeg,
 		request: GenerateRequestDto,
+		costing: ValhallaCostingRequest,
 		anchors: AnchorContext,
 		countCall: <T>(promise: Promise<T>) => Promise<T>,
 		end?: Coordinate,
 	): Promise<ScoredCandidate & { shape: string }> {
-		const costing = valhallaCostingFromPreferences(request.activity, request.preferences);
 		const edges = await countCall(this.traceEdges(routed.shape, costing));
-
-		const metersByBucket: Record<SurfaceBucket, number> = { paved: 0, compacted: 0, unpaved: 0, path: 0 };
-		for (const edge of edges) {
-			metersByBucket[bucketFromValhallaSurface(edge.surface)] += edge.lengthKm * 1000;
-		}
 
 		const candidate: RoutedCandidate = {
 			plan,
@@ -588,32 +590,26 @@ export class GenerationService {
 				: anchors.networkFitMode === "anchored-vias"
 					? anchoredViaFraction(plan)
 					: undefined;
-		const score = scoreCandidate(
-			candidate,
-			request.targetDistanceKm,
-			request.preferences.surfacePreference,
-			metersByBucket,
-			{
-				networkFit,
-				// A corridor route is never compact; staying corridor-shaped is
-				// its equivalent virtue (same weight slot).
-				...(end
-					? {
-							corridorSanity: corridorSanity(
-								routed.geometry,
-								[request.start.lon, request.start.lat],
-								end,
-								request.targetDistanceKm,
-							),
-						}
-					: {}),
-			},
-		);
+		const score = scoreCandidate(candidate, request.targetDistanceKm, request.preferences.surfacePreference, {
+			networkFit,
+			// A corridor route is never compact; staying corridor-shaped is
+			// its equivalent virtue (same weight slot).
+			...(end
+				? {
+						corridorSanity: corridorSanity(
+							routed.geometry,
+							[request.start.lon, request.start.lat],
+							end,
+							request.targetDistanceKm,
+						),
+					}
+				: {}),
+		});
 
 		return {
 			...candidate,
 			score,
-			metersByBucket,
+			metersByBucket: surfaceMeters(edges),
 			lowQuality: isLowQuality(score.overlap),
 			shape: routed.shape,
 		};

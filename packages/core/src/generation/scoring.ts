@@ -1,4 +1,4 @@
-import { surfaceMismatchFraction } from "../routing/surface";
+import { bucketFromValhallaSurface, surfaceMismatchFraction } from "../routing/surface";
 import type { SurfaceBucket, SurfaceType } from "../routing/types";
 import type { Coordinate } from "../types";
 import type { CandidateEdge, CandidateScore, RoutedCandidate } from "./types";
@@ -163,11 +163,19 @@ export function surfaceFitScore(metersByBucket: Record<SurfaceBucket, number>, p
 	return 1 - surfaceMismatchFraction(metersByBucket, pref);
 }
 
+/** Meters ridden per SurfaceBucket along a candidate's traced edges. */
+export function surfaceMeters(edges: CandidateEdge[]): Record<SurfaceBucket, number> {
+	const metersByBucket: Record<SurfaceBucket, number> = { paved: 0, compacted: 0, unpaved: 0, path: 0 };
+	for (const edge of edges) {
+		metersByBucket[bucketFromValhallaSurface(edge.surface)] += edge.lengthKm * 1000;
+	}
+	return metersByBucket;
+}
+
 export function scoreCandidate(
 	candidate: RoutedCandidate,
 	targetDistanceKm: number,
 	surfacePreference: SurfaceType,
-	metersByBucket: Record<SurfaceBucket, number>,
 	// For a-to-b, corridorSanity replaces compactness in the same weight slot
 	// (a corridor route is never compact; staying corridor-shaped is its
 	// equivalent virtue) and is reported as shapeCompactness.
@@ -175,7 +183,7 @@ export function scoreCandidate(
 ): CandidateScore {
 	const overlap = overlapFraction(candidate.edges);
 	const distanceMatch = distanceMatchScore(candidate.distanceKm, targetDistanceKm);
-	const surfaceFit = surfaceFitScore(metersByBucket, surfacePreference);
+	const surfaceFit = surfaceFitScore(surfaceMeters(candidate.edges), surfacePreference);
 	const compactness = options.corridorSanity ?? shapeCompactness(candidate.geometry);
 	const quietness = quietnessFraction(candidate.edges);
 
