@@ -3,6 +3,7 @@ import { InjectRepository } from "@mikro-orm/nestjs";
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 
 import { ProductEventStatsService } from "../analytics/product-event-stats.service";
+import { AccountLifecycle } from "../auth/account-lifecycle";
 import { SessionService } from "../auth/session.service";
 import type { AppConfig } from "../config/app-config";
 import { APP_CONFIG } from "../config/config.module";
@@ -99,6 +100,7 @@ export class AdminService {
 		@InjectRepository(Session) private readonly sessions: EntityRepository<Session>,
 		private readonly em: EntityManager,
 		private readonly sessionService: SessionService,
+		private readonly accountLifecycle: AccountLifecycle,
 		private readonly productEventStats: ProductEventStatsService,
 		private readonly adminPro: AdminProService,
 		@Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -495,15 +497,7 @@ export class AdminService {
 	}
 
 	async restoreUser(userId: number): Promise<void> {
-		const user = await this.users.findOne({ id: userId }, { filters: { softDelete: false } });
-		if (!user) throw new NotFoundException(`User ${userId} not found`);
-		user.deletedAt = undefined;
-		if (user.deletionStatus === "pending_hard_delete") {
-			user.deletionStatus = "active";
-			user.deletionRequestedAt = undefined;
-		}
-		await this.em.getConnection().execute(`update "route" set "deleted_at" = null where "user_id" = ?`, [userId]);
-		await this.em.persist(user).flush();
+		await this.accountLifecycle.restore(userId);
 		this.statsCache.invalidate();
 	}
 

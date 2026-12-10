@@ -16,6 +16,7 @@ import { UserAuthMethod } from "../entities/user-auth-method.entity";
 import { User } from "../entities/user.entity";
 import { VerificationToken } from "../entities/verification-token.entity";
 import { EntitlementsModule } from "../entitlements/entitlements.module";
+import { AccountLifecycle } from "./account-lifecycle";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
 import { EmailAuthService } from "./email-auth.service";
@@ -53,6 +54,7 @@ import { PatBearerStrategy } from "./strategies/pat-bearer.strategy";
 	],
 	controllers: [AuthController, SessionsController, PersonalAccessTokensController],
 	providers: [
+		AccountLifecycle,
 		AuthService,
 		EmailAuthService,
 		SessionService,
@@ -64,6 +66,7 @@ import { PatBearerStrategy } from "./strategies/pat-bearer.strategy";
 		{ provide: APP_INTERCEPTOR, useClass: SessionRefreshInterceptor },
 	],
 	exports: [
+		AccountLifecycle,
 		AuthService,
 		EmailAuthService,
 		SessionService,

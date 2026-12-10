@@ -29,15 +29,15 @@ const PATTERNS: RegExp[] = [
 
 const REMAINING: Record<string, { count: number; reason: string }> = {
 	"admin/admin.service.ts": {
-		count: 10,
+		count: 9,
 		reason:
-			"admin moderation (route list, detail, soft delete) and platform-wide analytics over every Route; the account restore/soft-delete cascades belong to the Account lifecycle Module (deepening report, next-seven #5)",
+			"admin moderation (route list, detail, soft delete) and platform-wide analytics over every Route; the account soft-delete cascade belongs to the Account lifecycle Module (deepening report, next-seven #5)",
 	},
-	"auth/auth.service.ts": { count: 1, reason: "revive-on-login Route restore cascade; Account lifecycle (#5)" },
-	"users/users.service.ts": {
-		count: 2,
-		reason: "self-delete and cancel-deletion Route cascades; Account lifecycle (#5)",
+	"auth/account-lifecycle.ts": {
+		count: 1,
+		reason: "the Account lifecycle Module's Route revive cascade on restore (deepening report, next-seven #5)",
 	},
+	"users/users.service.ts": { count: 1, reason: "self-delete Route cascade; Account lifecycle (#5)" },
 	"collections/collections.service.ts": {
 		count: 1,
 		reason: "single-Route access for Collection membership; RouteAccess (deepening report #1)",
