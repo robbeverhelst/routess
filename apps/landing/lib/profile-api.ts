@@ -1,8 +1,6 @@
-import { internalHeaders } from "./internal";
+import { apiGet } from "./api";
 
 // Server-side profile fetches for the /u/{handle} pages and the sitemap.
-// Mirrors lib/route-api.ts conventions.
-const API_URL = process.env.API_URL ?? "https://api.routess.com";
 
 export interface PublicProfileRoute {
 	id: number;
@@ -31,16 +29,14 @@ export interface PublicProfile {
 	routes: PublicProfileRoute[];
 }
 
-// Revalidate within the VisibilityPropagation bound (CONTEXT.md, ADR 0032):
-// a Route flipped back to private must drop off the profile page within 60s.
+// Visibility tier: a Route flipped back to private must drop off the profile
+// page within the VisibilityPropagation bound (CONTEXT.md, ADR 0032).
 export async function fetchPublicProfile(handle: string): Promise<PublicProfile | null> {
-	const res = await fetch(`${API_URL}/api/v1/profiles/${encodeURIComponent(handle)}`, {
-		headers: internalHeaders(),
-		next: { revalidate: 60 },
+	return apiGet<PublicProfile>(`/api/v1/profiles/${encodeURIComponent(handle)}`, {
+		freshness: "visibility",
+		label: "Profile fetch",
+		onMissing: "null",
 	});
-	if (res.status === 404) return null;
-	if (!res.ok) throw new Error(`Profile fetch failed with ${res.status}`);
-	return (await res.json()) as PublicProfile;
 }
 
 export interface IndexableProfile {
@@ -49,9 +45,12 @@ export interface IndexableProfile {
 }
 
 // Indexable Profiles for the sitemap (the API applies the >= 3 Indexable
-// routes gate).
+// routes gate). A failed fetch answers [] (an empty profiles sitemap), unlike
+// the route sitemap, which throws. Kept as it was when lib/api.ts arrived.
 export async function fetchIndexableProfiles(): Promise<IndexableProfile[]> {
-	const res = await fetch(`${API_URL}/api/v1/profiles`, { headers: internalHeaders(), next: { revalidate: 3600 } });
-	if (!res.ok) return [];
-	return (await res.json()) as IndexableProfile[];
+	return apiGet<IndexableProfile[]>("/api/v1/profiles", {
+		freshness: "sitemap",
+		label: "Indexable profiles fetch",
+		orElse: [],
+	});
 }

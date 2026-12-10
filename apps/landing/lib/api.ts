@@ -1,7 +1,7 @@
-import { internalHeaders } from "./internal";
+import { INTERNAL_REQUEST_HEADER } from "@routess/core";
 
 // The landing's one door to the API. Server-side only: it sends the
-// deployment's internal key (lib/internal.ts) and relies on Next's fetch cache.
+// deployment's internal key and relies on Next's fetch cache.
 // Callers say how fresh the answer must be and what a 404 means; this module
 // owns the base URL, the internal header, the revalidate tier and the error
 // policy, so a page or sitemap never builds a fetch by hand.
@@ -35,13 +35,27 @@ export interface ApiGetOptions {
 	// What a 404 means. "null": the thing does not exist (the page answers
 	// notFound()). "throw" (default): any non-2xx is a failure.
 	onMissing?: "null" | "throw";
+	// Legacy policy kept from before this module: any non-2xx (404 and 5xx
+	// alike) answers this value instead of throwing. Network errors still throw.
+	orElse?: unknown;
 }
 
-/** GET an API path (`/api/v1/...`) and parse the JSON body. Non-2xx throws, except a 404 with `onMissing: "null"`. */
-export async function apiGet<T>(path: string, options: ApiGetOptions & { onMissing: "null" }): Promise<T | null>;
-export async function apiGet<T>(path: string, options: ApiGetOptions & { onMissing?: "throw" }): Promise<T>;
+/**
+ * GET an API path (`/api/v1/...`) and parse the JSON body. Non-2xx throws, except a 404 with
+ * `onMissing: "null"`, or any non-2xx when `orElse` is given.
+ */
+export async function apiGet<T>(
+	path: string,
+	options: ApiGetOptions & { onMissing: "null"; orElse?: never },
+): Promise<T | null>;
+export async function apiGet<T>(path: string, options: ApiGetOptions & { onMissing?: never; orElse: T }): Promise<T>;
+export async function apiGet<T>(
+	path: string,
+	options: ApiGetOptions & { onMissing?: "throw"; orElse?: never },
+): Promise<T>;
 export async function apiGet<T>(path: string, options: ApiGetOptions): Promise<T | null> {
 	const res = await request(path, options.freshness);
+	if (!res.ok && "orElse" in options) return options.orElse as T;
 	if (res.status === 404 && options.onMissing === "null") return null;
 	if (!res.ok) throw new Error(`${options.label} failed with ${res.status}`);
 	return (await res.json()) as T;
@@ -50,7 +64,7 @@ export async function apiGet<T>(path: string, options: ApiGetOptions): Promise<T
 /** Like `apiGet` (non-2xx always throws), plus the X-Total-Count header for paged lists; `total` is null when absent. */
 export async function apiGetPage<T>(
 	path: string,
-	options: Omit<ApiGetOptions, "onMissing">,
+	options: Omit<ApiGetOptions, "onMissing" | "orElse">,
 ): Promise<{ items: T; total: number | null }> {
 	const res = await request(path, options.freshness);
 	if (!res.ok) throw new Error(`${options.label} failed with ${res.status}`);
@@ -64,4 +78,13 @@ function request(path: string, freshness: Freshness): Promise<Response> {
 		headers: internalHeaders(),
 		next: { revalidate: REVALIDATE_SECONDS[freshness] },
 	});
+}
+
+// The deployment's internal key (INTERNAL_KEY, from the API's secret) lets the
+// landing's page renders skip the API's per-IP throttle. All renders share one
+// address, so without it a crawler burst made the API answer 429 and the
+// public pages 500. Unset (dev, previews): no header.
+export function internalHeaders(): Record<string, string> {
+	const key = process.env.INTERNAL_KEY;
+	return key ? { [INTERNAL_REQUEST_HEADER]: key } : {};
 }
