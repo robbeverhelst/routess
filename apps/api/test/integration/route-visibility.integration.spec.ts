@@ -188,6 +188,24 @@ describe("Route Visibility Integration Tests", () => {
 			expect(response.body[0].visibility).toBe("public");
 		});
 
+		it("lists newest PublishedAt first, id breaking ties, never-published last", async () => {
+			const { user } = await createTestUserWithAuth(app, { email: "alice@example.com" });
+			const first = await createRoute(app, user.id, "public", "Created first, published last");
+			const second = await createRoute(app, user.id, "public", "Created second, published first");
+			const third = await createRoute(app, user.id, "public", "Created third, same PublishedAt as second");
+			const unpublished = await createRoute(app, user.id, "public", "Created last, no PublishedAt");
+			const sql = app.get(MikroORM).em.getConnection();
+			await sql.execute(`update "route" set "published_at" = '2026-12-05T10:00:00Z' where "id" = ?`, [first.id]);
+			await sql.execute(`update "route" set "published_at" = '2026-12-01T10:00:00Z' where "id" in (?, ?)`, [
+				second.id,
+				third.id,
+			]);
+			await sql.execute(`update "route" set "published_at" = null where "id" = ?`, [unpublished.id]);
+
+			const response = await request(app.getHttpServer()).get(`/api/v1/routes/by-user/${user.id}`).expect(200);
+			expect(response.body.map((r: { id: number }) => r.id)).toEqual([first.id, third.id, second.id, unpublished.id]);
+		});
+
 		it("returns an empty array when the owner has no public routes", async () => {
 			const { user } = await createTestUserWithAuth(app, { email: "alice@example.com" });
 			await createRoute(app, user.id, "private");

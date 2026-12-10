@@ -111,7 +111,7 @@ describe("RouteLibraryService.publicByOwner", () => {
 		]);
 	});
 
-	it("browse view: the owner's public Routes with the owner loaded, newest created first, 100 of them", async () => {
+	it("browse view: the owner's public Routes with the owner loaded, in the same PublishedAt order, 100 of them", async () => {
 		const { library, finds } = makeLibrary();
 
 		await library.publicByOwner(7, "browse");
@@ -120,7 +120,7 @@ describe("RouteLibraryService.publicByOwner", () => {
 			{
 				entity: Route,
 				where: { user: 7, visibility: "public" },
-				options: { populate: ["user"], orderBy: { createdAt: "DESC" }, limit: 100 },
+				options: { populate: ["user"], orderBy: { publishedAt: "desc nulls last", id: "DESC" }, limit: 100 },
 			},
 		]);
 	});
