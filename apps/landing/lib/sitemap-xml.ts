@@ -1,3 +1,5 @@
+import { escapeXml } from "@routess/core";
+
 import { DEFAULT_LOCALE } from "@/lib/i18n";
 import { alternatesFor, type PathByLocale } from "@/lib/seo";
 
@@ -19,14 +21,8 @@ export interface SitemapUrl {
 	alternates?: SitemapAlternate[];
 }
 
-export function xmlEscape(value: string): string {
-	return value
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/"/g, "&quot;")
-		.replace(/'/g, "&apos;");
-}
+// The one XML escape, shared with the GPX writer.
+export { escapeXml as xmlEscape };
 
 // The page head's hreflang cluster, x-default included (docs/agents/seo.md):
 // same function, so a sitemap entry and its page can never disagree.
@@ -40,11 +36,11 @@ export function sitemapAlternates(pathByLocale: PathByLocale): SitemapAlternate[
 export function urlsetXml(urls: SitemapUrl[]): string {
 	const body = urls
 		.map((url) => {
-			const parts = [`<loc>${xmlEscape(url.loc)}</loc>`];
+			const parts = [`<loc>${escapeXml(url.loc)}</loc>`];
 			for (const alt of url.alternates ?? []) {
-				parts.push(`<xhtml:link rel="alternate" hreflang="${xmlEscape(alt.hreflang)}" href="${xmlEscape(alt.href)}"/>`);
+				parts.push(`<xhtml:link rel="alternate" hreflang="${escapeXml(alt.hreflang)}" href="${escapeXml(alt.href)}"/>`);
 			}
-			if (url.lastModified) parts.push(`<lastmod>${xmlEscape(url.lastModified)}</lastmod>`);
+			if (url.lastModified) parts.push(`<lastmod>${escapeXml(url.lastModified)}</lastmod>`);
 			if (url.changeFrequency) parts.push(`<changefreq>${url.changeFrequency}</changefreq>`);
 			if (url.priority !== undefined) parts.push(`<priority>${url.priority}</priority>`);
 			return `<url>${parts.join("")}</url>`;
@@ -54,7 +50,7 @@ export function urlsetXml(urls: SitemapUrl[]): string {
 }
 
 export function sitemapIndexXml(locs: string[]): string {
-	const body = locs.map((loc) => `<sitemap><loc>${xmlEscape(loc)}</loc></sitemap>`).join("");
+	const body = locs.map((loc) => `<sitemap><loc>${escapeXml(loc)}</loc></sitemap>`).join("");
 	return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${body}</sitemapindex>`;
 }
 

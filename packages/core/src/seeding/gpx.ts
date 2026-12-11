@@ -1,4 +1,5 @@
 import type { Coordinate } from "../types";
+import { unescapeXml } from "../utils/xml";
 
 export interface GpxTrack {
 	name?: string;
@@ -9,16 +10,7 @@ export interface GpxTrack {
 function extractTag(xml: string, tag: "name" | "desc"): string | undefined {
 	const match = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, "i").exec(xml);
 	const value = match?.[1]?.trim();
-	return value ? decodeXml(value) : undefined;
-}
-
-function decodeXml(value: string): string {
-	return value
-		.replace(/&lt;/g, "<")
-		.replace(/&gt;/g, ">")
-		.replace(/&quot;/g, '"')
-		.replace(/&apos;/g, "'")
-		.replace(/&amp;/g, "&");
+	return value ? unescapeXml(value) : undefined;
 }
 
 // Pull [lng, lat] pairs from every <trkpt>/<rtept> in a block, tolerant of
