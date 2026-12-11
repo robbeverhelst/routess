@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "bun:test";
 
-import { emptyHistory, type Waypoint } from "@routess/core";
+import { type Waypoint } from "@routess/core";
 import type { Map as MapboxMap } from "mapbox-gl";
+
+import { emptyHistory } from "@/features/routing/draft/history";
 
 const trackEventMock = vi.fn();
 vi.mock("@/lib/analytics/track", () => ({ trackEvent: trackEventMock }));
@@ -12,8 +14,8 @@ vi.mock("@/features/routing/services/elevation", () => ({
 }));
 
 import { createRouteDraftEditor } from "@/features/routing/RouteDraftEditor";
+import { useRoutingStore } from "@/features/routing/routingStore";
 import type { CreateRouteRequest } from "@/lib/api";
-import { useRoutingStore } from "@/stores/routingStore";
 
 import { createMemoryBackend, type LocalRoute, type LocalRouteBackend } from "./localRouteDb";
 import { isDraftSavedLocally, setLocalRouteBackend, useLocalRoutesStore } from "./localRoutesStore";

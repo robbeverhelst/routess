@@ -1,8 +1,14 @@
 import type {
+	ExternalRouteWire,
+	Feature,
 	Logger,
 	Provenance,
+	PublicUserWire,
 	RouteActivity,
+	RouteForkWire,
+	RouteSourceWire,
 	RouteVisibility,
+	RouteWire,
 	RoutingPreferences,
 	SurfaceComposition,
 	UserPreferenceActivity,
@@ -34,17 +40,9 @@ export type ApiUserRole = "user" | "admin";
 
 export type ApiUserDeletionStatus = "active" | "pending_hard_delete";
 
-// Owner shape embedded in routes/collections, which other users (including
-// anonymous visitors on public/unlisted pages) can see. Deliberately PII-free;
-// the Handle is public by design (the Profile's address, CONTEXT.md).
-export interface ApiPublicUser {
-	id: number;
-	name: string;
-	handle: string;
-	avatar?: string;
-	// Pseudonymous user identifier for ProductEvent tracking. See ADR-0020.
-	idHash: string;
-}
+// Owner shape embedded in routes/collections (PII-free; the Handle is public
+// by design). The wire shape lives in core.
+export type ApiPublicUser = PublicUserWire;
 
 export interface ApiUser {
 	id: number;
@@ -436,14 +434,7 @@ export interface ApiPersonalAccessTokenWithSecret extends ApiPersonalAccessToken
 // BILLING_ENABLED off (self-host); nothing else is sent then.
 export type ApiUserPlan = "free" | "pro";
 export type ApiBillingOffer = "pro_year_pass";
-export type ApiFeature =
-	| "route_generation"
-	| "node_network_generation"
-	| "unlimited_saved_routes"
-	| "collections"
-	| "gpx_export"
-	| "navigation"
-	| "personal_access_tokens";
+export type ApiFeature = Feature;
 
 export interface ApiBillingStatus {
 	enabled: boolean;
@@ -485,72 +476,11 @@ export interface GoogleAuthRequest {
 	code: string;
 }
 
-export interface ApiRoute {
-	id: number;
-	name: string;
-	description?: string;
-	activity?: RouteActivity;
-	visibility: RouteVisibility;
-	tags: string[];
-	// Owner only: absent on a Route served to anyone else (ADR 0027).
-	favourite?: boolean;
-	waypoints: Waypoint[];
-	geometry?: [number, number][];
-	distance?: number;
-	duration?: number;
-	elevationGain?: number | null;
-	startAddress?: string;
-	endAddress?: string;
-	// Derived Place (CONTEXT.md): server-derived from the RoutePath start,
-	// never user-edited.
-	placeCity?: string;
-	placeRegion?: string;
-	placeCountryCode?: string;
-	routingPreferences?: RoutingPreferences | null;
-	// SurfaceBuckets along the RoutePath, derived server-side at save
-	// (ADR 0032). Null while derivation is pending.
-	surfaceComposition?: SurfaceComposition | null;
-	provenance: Provenance;
-	// Set for Provenance external-fork: the ExternalRoute the geometry came
-	// from and the license and attribution it inherited (ADR 0035).
-	forkedFrom?: ApiRouteFork | null;
-	// Unguessable 32-hex handle for share links. Unlisted routes are only
-	// reachable anonymously via this token (numeric ids are public-only).
-	// Present for the owner and for a Route read by its token; absent for
-	// anyone else, so a public Route's link can't outlive a flip to unlisted.
-	shareToken?: string;
-	user: ApiPublicUser;
-	createdAt: string;
-	updatedAt: string;
-}
-
-// Detail for a seeded ExternalRoute page (/r/{slug}-x{id}, ADR 0035). No owner,
-// Waypoints, visibility, or share token; carries source attribution instead.
-// `kind: "external"` lets callers branch.
-export interface ApiExternalRoute {
-	id: number;
-	slugId: string;
-	name: string;
-	description?: string;
-	activity?: RouteActivity;
-	tags: string[];
-	geometry: [number, number][];
-	distance?: number;
-	duration?: number;
-	elevationGain?: number;
-	placeCity?: string;
-	placeRegion?: string;
-	placeCountryCode?: string;
-	source: ApiRouteSource;
-	kind: "external";
-	updatedAt: string;
-}
-
-export interface ApiRouteFork {
-	externalRouteId: number;
-	license?: string;
-	attribution?: string;
-}
+// Route and ExternalRoute detail (ADR 0035 for the seeded page,
+// /r/{slug}-x{id}). The wire shapes live in core.
+export type ApiRoute = RouteWire;
+export type ApiRouteFork = RouteForkWire;
+export type ApiExternalRoute = ExternalRouteWire;
 
 export interface CreateRouteRequest {
 	name: string;
@@ -691,15 +621,8 @@ export interface ApiFeedPage {
 	total: number;
 }
 
-// Attribution for a seeded ExternalRoute (ADR 0035). Present only on open-data
-// routes; user routes carry `user` instead. The creator-on-the-map.
-export interface ApiRouteSource {
-	key: string;
-	name: string;
-	license: string;
-	attribution: string;
-	url: string;
-}
+// Attribution for a seeded ExternalRoute (ADR 0035); the wire shape lives in core.
+export type ApiRouteSource = RouteSourceWire;
 
 // Item of GET /routes/public?gate=public — the in-app Discover surface
 // (CONTEXT.md "Discover"). Mostly the id slug form; seeded ExternalRoutes use

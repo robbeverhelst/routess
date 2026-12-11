@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "bun:test";
 
-import { useRoutingStore } from "@/stores/routingStore";
+import { useRoutingStore } from "@/features/routing/routingStore";
 
 vi.mock("@/features/routing/managers/MapLayerManager", () => ({
 	ROUTE_HOVER_LAYER_ID: "route-hover",

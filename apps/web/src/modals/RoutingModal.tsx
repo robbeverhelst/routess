@@ -6,11 +6,12 @@ import {
 } from "@routess/core";
 import { useEffect, useState } from "react";
 
+import { routeDraftCommands } from "@/features/routing/routeDraftCommands";
+import { useDraftActivity, useDraftRoutingPreferences } from "@/features/routing/routingStore";
 import { emitAppEvent } from "@/lib/app-events";
 import { useT } from "@/lib/i18n";
 import { useModalsStore } from "@/stores/modalsStore";
 import { useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
-import { useDraftActivity, useDraftRoutingPreferences, useSetRoutingPreferences } from "@/stores/routingStore";
 import { useToastStore } from "@/stores/toastStore";
 import { useUiStore } from "@/stores/uiStore";
 
@@ -132,7 +133,6 @@ export function RoutingModal() {
 	const activity = draftActivity ?? globalActivity;
 
 	const committed = useResolvedPreferences(activity);
-	const setRoutingPreferences = useSetRoutingPreferences();
 
 	// Modal-local pending state (Q7 R3). Toggles do NOT mutate the draft until
 	// Apply commits the whole bundle and recalc fires.
@@ -153,7 +153,7 @@ export function RoutingModal() {
 	const reset = () => setPending(defaultPreferencesForActivity(activity));
 
 	const apply = () => {
-		setRoutingPreferences(pending);
+		routeDraftCommands.setRoutingPreferences(pending);
 		emitAppEvent("routess:recalculate-route");
 		pushToast({
 			kind: "success",

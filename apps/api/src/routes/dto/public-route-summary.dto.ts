@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { ROUTE_ACTIVITIES, type RouteActivity } from "@routess/core";
+import { ROUTE_ACTIVITIES, type RouteActivity, type RouteSourceWire } from "@routess/core";
 
 import { PublicUserDto } from "../../users/dto/user-response.dto";
 
@@ -9,7 +9,7 @@ export const PUBLIC_SUMMARY_GEOMETRY_MAX_POINTS = 80;
 
 // Attribution block for an ExternalRoute (ADR 0035). Present only on seeded
 // open-data routes; user Routes leave it undefined. The creator-on-the-map.
-export class PublicRouteSourceDto {
+export class PublicRouteSourceDto implements RouteSourceWire {
 	@ApiProperty({ description: "SeedSource key, e.g. 'eurovelo'." })
 	key!: string;
 

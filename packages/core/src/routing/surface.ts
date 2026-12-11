@@ -14,8 +14,11 @@ const VALHALLA_SURFACE_TO_BUCKET: Record<string, SurfaceBucket> = {
 	impassable: "path",
 };
 
+/** The bucket of an edge whose surface the engine did not or could not classify. */
+export const UNKNOWN_SURFACE_BUCKET: SurfaceBucket = "unpaved";
+
 export function bucketFromValhallaSurface(surface: string | undefined): SurfaceBucket {
-	return VALHALLA_SURFACE_TO_BUCKET[surface ?? ""] ?? "unpaved";
+	return VALHALLA_SURFACE_TO_BUCKET[surface ?? ""] ?? UNKNOWN_SURFACE_BUCKET;
 }
 
 const BUCKET_TO_TYPE: Record<SurfaceBucket, SurfaceType> = {
@@ -90,23 +93,28 @@ export interface SurfaceComposition {
 	segments: SurfaceCompositionSegment[];
 }
 
-export interface ValhallaSurfaceEdge {
-	surface?: string;
-	length?: number;
-	begin_shape_index?: number;
-	end_shape_index?: number;
+/** One classified edge of a matched shape, as the routing engine reports it. */
+export interface SurfaceEdge {
+	surface: SurfaceBucket;
+	lengthKm?: number;
+	/** Range of the matched shape (polyline6) the edge covers. */
+	beginShapeIndex?: number;
+	endShapeIndex?: number;
 }
 
-// Pure builder shared by the web's live breakdown and the API's save-time
-// derivation, so both classify identically.
-export function surfaceCompositionFromEdges(edges: ValhallaSurfaceEdge[], shape?: string): SurfaceComposition | null {
+/**
+ * Surface composition of a matched shape from its classified edges. Shared
+ * by the API's save-time derivation and, through surfaceCompositionFromEdges,
+ * the web's live breakdown, so both classify identically.
+ */
+export function surfaceComposition(edges: SurfaceEdge[], shape?: string): SurfaceComposition | null {
 	if (!Array.isArray(edges) || edges.length === 0) return null;
 	const meters: Record<SurfaceBucket, number> = { paved: 0, compacted: 0, unpaved: 0, path: 0 };
 	let total = 0;
 	for (const edge of edges) {
-		if (typeof edge.length !== "number") continue;
-		const lengthMeters = edge.length * 1000;
-		meters[bucketFromValhallaSurface(edge.surface)] += lengthMeters;
+		if (typeof edge.lengthKm !== "number") continue;
+		const lengthMeters = edge.lengthKm * 1000;
+		meters[edge.surface] += lengthMeters;
 		total += lengthMeters;
 	}
 	if (total <= 0) return null;
@@ -115,11 +123,11 @@ export function surfaceCompositionFromEdges(edges: ValhallaSurfaceEdge[], shape?
 	let current: SurfaceCompositionSegment | null = null;
 	let cumulativeMeters = 0;
 	for (const edge of edges) {
-		const begin = edge.begin_shape_index;
-		const end = edge.end_shape_index;
+		const begin = edge.beginShapeIndex;
+		const end = edge.endShapeIndex;
 		if (typeof begin !== "number" || typeof end !== "number" || end <= begin) continue;
-		const bucket = bucketFromValhallaSurface(edge.surface);
-		const edgeMeters = typeof edge.length === "number" ? edge.length * 1000 : 0;
+		const bucket = edge.surface;
+		const edgeMeters = typeof edge.lengthKm === "number" ? edge.lengthKm * 1000 : 0;
 		const edgeStart = cumulativeMeters;
 		cumulativeMeters += edgeMeters;
 
@@ -140,4 +148,26 @@ export function surfaceCompositionFromEdges(edges: ValhallaSurfaceEdge[], shape?
 	if (current) segments.push(current);
 
 	return { meters, total, shape, segments };
+}
+
+/** An edge as the API's trace-attributes proxy returns it (Valhalla's wire shape). */
+export interface ValhallaSurfaceEdge {
+	surface?: string;
+	length?: number;
+	begin_shape_index?: number;
+	end_shape_index?: number;
+}
+
+/** surfaceComposition over the trace-attributes proxy's wire shape (the web's live breakdown). */
+export function surfaceCompositionFromEdges(edges: ValhallaSurfaceEdge[], shape?: string): SurfaceComposition | null {
+	if (!Array.isArray(edges)) return null;
+	return surfaceComposition(
+		edges.map((edge) => ({
+			surface: bucketFromValhallaSurface(edge.surface),
+			lengthKm: edge.length,
+			beginShapeIndex: edge.begin_shape_index,
+			endShapeIndex: edge.end_shape_index,
+		})),
+		shape,
+	);
 }

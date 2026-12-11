@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
-import { createQuotaSafeStorage } from "./routing";
+import { createQuotaSafeStorage } from "./createRoutingStore";
 
 // A localStorage with a byte budget: setItem throws QuotaExceededError for
 // any value longer than the budget, like a full origin would.

@@ -1,4 +1,4 @@
-import { useCanRedo, useCanUndo } from "@/stores/routingStore";
+import { useCanRedo, useCanUndo } from "@/features/routing/routingStore";
 
 export interface UndoRedoState {
 	canUndo: boolean;

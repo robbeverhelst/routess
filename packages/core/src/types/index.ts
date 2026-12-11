@@ -22,19 +22,6 @@ export type RouteActivity = (typeof ROUTE_ACTIVITIES)[number];
 export const ROUTE_VISIBILITIES = ["private", "unlisted", "public"] as const;
 export type RouteVisibility = (typeof ROUTE_VISIBILITIES)[number];
 
-// Map style types
-export type MapStyle = "standard" | "satellite";
-
-// Storage abstraction types
-export interface StorageAdapter {
-	getItem(key: string): Promise<string | null> | string | null;
-	setItem(key: string, value: string): Promise<void> | void;
-	removeItem(key: string): Promise<void> | void;
-}
-
-// Platform types for adapters
-export type Platform = "web" | "mobile";
-
 // Logger interface for dependency injection
 export interface Logger {
 	debug: (...messages: unknown[]) => void;

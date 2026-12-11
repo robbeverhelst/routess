@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "bun:test";
 
-import { draftToCreateRequest, emptyHistory, type Waypoint } from "@routess/core";
+import { type Waypoint } from "@routess/core";
 import type { Map as MapboxMap } from "mapbox-gl";
+
+import { emptyHistory } from "@/features/routing/draft/history";
+import { draftToCreateRequest } from "@/features/routing/draft/routeDraftSave";
 
 const sampleAndComputeMock = vi.fn(async () => ({ gainMeters: 0, lossMeters: 0, profile: [] }));
 const fetchMock = vi.fn();
@@ -18,9 +21,9 @@ vi.mock("./services/elevation", () => ({
 	}),
 }));
 
+import { useRoutingStore } from "@/features/routing/routingStore";
 import type { ApiRoute } from "@/lib/api";
 import { serializeAndCompress } from "@/lib/shareUtils";
-import { useRoutingStore } from "@/stores/routingStore";
 
 import { createRouteDraftEditor } from "./RouteDraftEditor";
 

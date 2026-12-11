@@ -7,12 +7,12 @@ import { useMapInitialization } from "@/components/hooks/useMapInitialization";
 import { useMapPositioning } from "@/components/hooks/useMapPositioning";
 import { useMapViewBindings } from "@/components/hooks/useMapViewBindings";
 import { useUserLocation } from "@/components/providers/UserLocationProvider";
+import { useRoutingStore } from "@/features/routing/routingStore";
 import { useServiceWorker } from "@/hooks/useServiceWorker";
 import { useErrorHandler } from "@/lib/errors";
 import type { SupportedLanguage } from "@/lib/i18n";
 import { useMapViewStore } from "@/stores/mapViewStore";
 import { useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
-import { useRoutingStore } from "@/stores/routingStore";
 import { automock } from "@/test/helpers";
 
 import { MapCanvas } from "../MapCanvas";
@@ -82,7 +82,7 @@ vi.mock("@/components/hooks/useMapViewBindings", async () =>
 vi.mock("@/hooks/useServiceWorker", async () => automock(await import("@/hooks/useServiceWorker")));
 vi.mock("@/stores/mapViewStore", async () => automock(await import("@/stores/mapViewStore")));
 vi.mock("@/stores/redesignSettingsStore", async () => automock(await import("@/stores/redesignSettingsStore")));
-vi.mock("@/stores/routingStore", async () => automock(await import("@/stores/routingStore")));
+vi.mock("@/features/routing/routingStore", async () => automock(await import("@/features/routing/routingStore")));
 vi.mock("@/lib/errors", async () => automock(await import("@/lib/errors")));
 vi.mock("@/components/map/MapPopup", () => ({
 	MapPopup: ({ popupInfo }: any) => (

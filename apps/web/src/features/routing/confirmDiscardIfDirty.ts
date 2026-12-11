@@ -1,6 +1,7 @@
-import type { RouteActivity, RouteDraftMode, Waypoint } from "@routess/core";
+import type { RouteActivity, Waypoint } from "@routess/core";
 
 import { isDraftSavedLocally } from "@/features/localRoutes/localRoutesStore";
+import type { RouteDraftMode } from "@/features/routing/draft/createRoutingStore";
 import { t } from "@/lib/i18n";
 
 import { isDraftDirty } from "./draftDirty";

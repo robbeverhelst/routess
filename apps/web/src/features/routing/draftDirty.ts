@@ -1,4 +1,6 @@
-import type { RouteActivity, RouteBaseline, RouteDraftMode, Waypoint } from "@routess/core";
+import type { RouteActivity, Waypoint } from "@routess/core";
+
+import type { RouteBaseline, RouteDraftMode } from "@/features/routing/draft/createRoutingStore";
 
 const waypointEqual = (a: Waypoint, b: Waypoint): boolean =>
 	a.coord[0] === b.coord[0] && a.coord[1] === b.coord[1] && a.type === b.type && (a.name ?? "") === (b.name ?? "");

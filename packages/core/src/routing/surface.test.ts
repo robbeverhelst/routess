@@ -5,6 +5,8 @@ import {
 	bucketSurfaceType,
 	isSurfaceMismatch,
 	SURFACE_MISMATCH_THRESHOLDS,
+	surfaceComposition,
+	surfaceCompositionFromEdges,
 	surfaceMismatchFraction,
 } from "./surface";
 import type { SurfaceBucket } from "./types";
@@ -114,5 +116,68 @@ describe("isSurfaceMismatch", () => {
 
 	it("is always false for mixed pref", () => {
 		expect(isSurfaceMismatch({ ...zero, paved: 1, unpaved: 999 }, "mixed")).toBe(false);
+	});
+});
+
+describe("surfaceComposition", () => {
+	it("sums meters per bucket and merges adjacent same-bucket edges into one segment", () => {
+		const composition = surfaceComposition(
+			[
+				{ surface: "paved", lengthKm: 0.5, beginShapeIndex: 0, endShapeIndex: 2 },
+				{ surface: "paved", lengthKm: 0.25, beginShapeIndex: 2, endShapeIndex: 3 },
+				{ surface: "unpaved", lengthKm: 1, beginShapeIndex: 3, endShapeIndex: 6 },
+			],
+			"shape",
+		);
+
+		expect(composition).toEqual({
+			meters: { paved: 750, compacted: 0, unpaved: 1000, path: 0 },
+			total: 1750,
+			shape: "shape",
+			segments: [
+				{ surface: "paved", begin: 0, end: 3, distanceStartMeters: 0, distanceEndMeters: 750 },
+				{ surface: "unpaved", begin: 3, end: 6, distanceStartMeters: 750, distanceEndMeters: 1750 },
+			],
+		});
+	});
+
+	it("is null without edges or without any length", () => {
+		expect(surfaceComposition([])).toBeNull();
+		expect(surfaceComposition([{ surface: "paved", beginShapeIndex: 0, endShapeIndex: 1 }])).toBeNull();
+	});
+
+	it("skips edges with no usable shape range in the segments but still counts their meters", () => {
+		const composition = surfaceComposition([
+			{ surface: "path", lengthKm: 1 },
+			{ surface: "compacted", lengthKm: 1, beginShapeIndex: 4, endShapeIndex: 4 },
+		]);
+		expect(composition?.meters).toEqual({ paved: 0, compacted: 1000, unpaved: 0, path: 1000 });
+		expect(composition?.segments).toEqual([]);
+	});
+});
+
+describe("surfaceCompositionFromEdges", () => {
+	it("classifies the proxy's surface strings, then composes exactly as surfaceComposition", () => {
+		const wire = [
+			{ surface: "paved_smooth", length: 0.5, begin_shape_index: 0, end_shape_index: 2 },
+			{ surface: "gravel", length: 1, begin_shape_index: 2, end_shape_index: 5 },
+			{ length: 0.2, begin_shape_index: 5, end_shape_index: 6 },
+		];
+
+		expect(surfaceCompositionFromEdges(wire, "s")).toEqual(
+			surfaceComposition(
+				[
+					{ surface: "paved", lengthKm: 0.5, beginShapeIndex: 0, endShapeIndex: 2 },
+					{ surface: "unpaved", lengthKm: 1, beginShapeIndex: 2, endShapeIndex: 5 },
+					{ surface: "unpaved", lengthKm: 0.2, beginShapeIndex: 5, endShapeIndex: 6 },
+				],
+				"s",
+			),
+		);
+	});
+
+	it("is null for an empty or non-array edge list", () => {
+		expect(surfaceCompositionFromEdges([])).toBeNull();
+		expect(surfaceCompositionFromEdges(undefined as unknown as [])).toBeNull();
 	});
 });

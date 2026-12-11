@@ -2,10 +2,10 @@ import type { Coordinate, RouteActivity, RoutingPreferences, Waypoint } from "@r
 import { calculatePathDistance, defaultPreferencesForActivity, haversineDistance } from "@routess/core";
 import type { Map as MapboxMap } from "mapbox-gl";
 
+import { useRoutingStore } from "@/features/routing/routingStore";
 import { Logger } from "@/lib/logger";
 import serviceWorkerManager from "@/lib/serviceWorker";
 import { getSpeedForActivity, useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
-import { useRoutingStore } from "@/stores/routingStore";
 import { useUiStore } from "@/stores/uiStore";
 
 import { getDefaultElevationService } from "./elevation";

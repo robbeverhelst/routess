@@ -1,6 +1,6 @@
-import type { Provenance, RoutingPreferences } from "../routing/types";
-import type { Coordinate, Waypoint } from "../types";
-import type { DraftProvenance, RouteState } from "./routing";
+import type { Coordinate, Provenance, RoutingPreferences, Waypoint } from "@routess/core";
+
+import type { DraftProvenance, RouteState } from "./createRoutingStore";
 
 /** The RouteDraft state a save reads. */
 export type RouteDraftSaveState = Pick<

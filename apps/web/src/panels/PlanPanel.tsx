@@ -1,21 +1,13 @@
-import { calculatePathDistance, draftSaveFields, draftToCreateRequest, haversineDistance } from "@routess/core";
+import { calculatePathDistance, haversineDistance } from "@routess/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { trackSavedRouteLimitHit, useProGatePrompt, useProGates, useProGateToast } from "@/features/billing/proGates";
 import { startNavigation } from "@/features/navigation/startNavigation";
 import { applySavedRoute } from "@/features/routing/applySavedRoute";
+import { draftSaveFields, draftToCreateRequest } from "@/features/routing/draft/routeDraftSave";
 import { isDraftDirty } from "@/features/routing/draftDirty";
-import { useSurfaceBreakdown } from "@/features/routing/services/useSurfaceBreakdown";
-import { useViewport } from "@/hooks/useViewport";
-import { useSaveRoute, useUpdateRoute } from "@/lib/api-queries";
-import { emitAppEvent, onAppEvent } from "@/lib/app-events";
-import { useT } from "@/lib/i18n";
-import { usePlaceName } from "@/lib/reverseGeocode";
-import { formatDurationClockParts, formatPaceParts, formatSpeedParts, useUnits } from "@/lib/units";
-import { useModalsStore } from "@/stores/modalsStore";
-import { getSpeedForActivity, useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
+import { routeDraftCommands } from "@/features/routing/routeDraftCommands";
 import {
-	useClearWaypoints,
 	useDraftActivity,
 	useDraftMode,
 	useDraftRoutingPreferences,
@@ -25,19 +17,20 @@ import {
 	useHasRoute,
 	useIsComputingElevation,
 	useIsComputingRoute,
-	useRemoveWaypoint,
 	useRouteDistance,
 	useRoutePath,
 	useRoutingStore,
-	useSaveSnapshot,
-	useSetActivity,
-	useSetEditingName,
-	useSetMode,
-	useSetWaypointName,
-	useSetWaypoints,
-	useSetWaypointType,
 	useWaypoints,
-} from "@/stores/routingStore";
+} from "@/features/routing/routingStore";
+import { useSurfaceBreakdown } from "@/features/routing/services/useSurfaceBreakdown";
+import { useViewport } from "@/hooks/useViewport";
+import { useSaveRoute, useUpdateRoute } from "@/lib/api-queries";
+import { emitAppEvent, onAppEvent } from "@/lib/app-events";
+import { useT } from "@/lib/i18n";
+import { usePlaceName } from "@/lib/reverseGeocode";
+import { formatDurationClockParts, formatPaceParts, formatSpeedParts, useUnits } from "@/lib/units";
+import { useModalsStore } from "@/stores/modalsStore";
+import { getSpeedForActivity, useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
 import { useToastStore } from "@/stores/toastStore";
 import { type RedesignActivity, useUiStore } from "@/stores/uiStore";
 import { useWaypointHoverStore } from "@/stores/waypointHoverStore";
@@ -89,18 +82,11 @@ export function PlanPanel() {
 	const routePath = useRoutePath();
 	const distance = useRouteDistance();
 	const hasRoute = useHasRoute();
-	const clearWaypoints = useClearWaypoints();
-	const removeWaypoint = useRemoveWaypoint();
-	const setWaypoints = useSetWaypoints();
-	const setWaypointName = useSetWaypointName();
-	const setWaypointType = useSetWaypointType();
-	const saveSnapshot = useSaveSnapshot();
 
 	// Routed/direct is a first-class user choice (CONTEXT.md "Type"); the
 	// list row exposes it instead of hiding it behind the map long-press.
 	const handleToggleWaypointType = (i: number, current: "routed" | "direct") => {
-		saveSnapshot();
-		setWaypointType(i, current === "direct" ? "routed" : "direct");
+		routeDraftCommands.setWaypointType(i, current === "direct" ? "routed" : "direct");
 		if (waypoints.length >= 2) emitAppEvent("routess:recalculate-route");
 	};
 	const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
@@ -110,14 +96,12 @@ export function PlanPanel() {
 	const clearWaypointHover = useWaypointHoverStore((s) => s.clearHover);
 
 	const handleRemoveWaypoint = (index: number) => {
-		saveSnapshot();
-		removeWaypoint(index);
+		routeDraftCommands.removeWaypoint(index);
 		emitAppEvent("routess:recalculate-route");
 	};
 
 	const handleReorderWaypoints = (next: typeof waypoints) => {
-		saveSnapshot();
-		setWaypoints(next);
+		routeDraftCommands.replaceWaypoints(next);
 		emitAppEvent("routess:recalculate-route");
 	};
 
@@ -155,9 +139,6 @@ export function PlanPanel() {
 
 	const mode = useDraftMode();
 	const draftActivity = useDraftActivity();
-	const setEditingName = useSetEditingName();
-	const setMode = useSetMode();
-	const setActivity = useSetActivity();
 	const globalActivity = useUiStore((s) => s.activityType);
 	const setGlobalActivity = useUiStore((s) => s.setActivityType);
 	const activityType: RedesignActivity = draftActivity ?? globalActivity;
@@ -185,9 +166,8 @@ export function PlanPanel() {
 	const editingBaseline = mode.kind === "editing" ? mode.baseline : null;
 
 	const handleClear = () => {
-		// Snapshot first so the destructive full clear is one undo away.
-		saveSnapshot();
-		clearWaypoints();
+		// Undoable, so the destructive full clear is one undo away.
+		routeDraftCommands.clear();
 		pushToast({
 			kind: "info",
 			title: t("plan.cleared"),
@@ -196,7 +176,7 @@ export function PlanPanel() {
 	};
 
 	const handleUnload = () => {
-		setMode({ kind: "unsaved" });
+		routeDraftCommands.unbind();
 	};
 
 	const handleActivityChange = (activity: RedesignActivity) => {
@@ -205,7 +185,7 @@ export function PlanPanel() {
 		// global default when this is a fresh draft; for an editing draft, the
 		// activity is a per-route choice that should not bleed into the
 		// user's global preference.
-		setActivity(activity);
+		routeDraftCommands.setActivity(activity);
 		if (mode.kind === "unsaved") setGlobalActivity(activity);
 		if (hasRoute) emitAppEvent("routess:recalculate-route");
 	};
@@ -379,16 +359,17 @@ export function PlanPanel() {
 
 	const handleReverse = () => {
 		if (waypoints.length < 2) return;
-		saveSnapshot();
-		setWaypoints(waypoints.slice().reverse());
+		routeDraftCommands.replaceWaypoints(waypoints.slice().reverse());
 		emitAppEvent("routess:recalculate-route");
 	};
 
 	// Close the loop manually: route from the current end back to the start.
 	const handleBackToStart = () => {
 		if (!startWp || waypoints.length < 2 || isLoop) return;
-		saveSnapshot();
-		setWaypoints([...waypoints, { coord: [startWp.coord[0], startWp.coord[1]], type: "routed" }]);
+		routeDraftCommands.replaceWaypoints([
+			...waypoints,
+			{ coord: [startWp.coord[0], startWp.coord[1]], type: "routed" },
+		]);
 		emitAppEvent("routess:recalculate-route");
 	};
 
@@ -434,7 +415,7 @@ export function PlanPanel() {
 							value={mode.name}
 							placeholder={t("plan.routeName")}
 							onSave={(next) => {
-								if (next) setEditingName(next);
+								if (next) routeDraftCommands.renameRoute(next);
 							}}
 							ariaLabel={t("plan.routeName")}
 							style={{
@@ -803,7 +784,7 @@ export function PlanPanel() {
 										<EditableLabel
 											value={w.name}
 											placeholder={label}
-											onSave={(next) => setWaypointName(i, next)}
+											onSave={(next) => routeDraftCommands.nameWaypoint(i, next)}
 											style={{ fontSize: 13, fontWeight: 500 }}
 										/>
 										<WaypointPlace coord={w.coord} distanceKm={i > 0 ? (waypointDistancesKm?.[i] ?? null) : null} />

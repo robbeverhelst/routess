@@ -1,7 +1,6 @@
-import type { RouteBaseline } from "@routess/core";
-
+import type { RouteBaseline } from "@/features/routing/draft/createRoutingStore";
+import { useRoutingStore } from "@/features/routing/routingStore";
 import type { ApiRoute } from "@/lib/api";
-import { useRoutingStore } from "@/stores/routingStore";
 
 // Pure state mutation, callable from panels that don't have access to the
 // map-bound RouteDraftEditor (panels live outside RouteDraftEditorProvider,

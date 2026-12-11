@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "bun:test";
 
-import { emptyHistory, type Waypoint } from "@routess/core";
+import { type Waypoint } from "@routess/core";
 
-import { useRoutingStore } from "@/stores/routingStore";
+import { emptyHistory } from "@/features/routing/draft/history";
+import { useRoutingStore } from "@/features/routing/routingStore";
 
 const mockCoordinates = {
 	berlin: [13.405, 52.52] as [number, number],

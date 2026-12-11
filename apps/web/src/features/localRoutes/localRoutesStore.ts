@@ -4,10 +4,10 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import { waypointsEqual } from "@/features/routing/draftDirty";
+import { useRoutingStore } from "@/features/routing/routingStore";
 import type { CreationSource } from "@/lib/analytics/events";
 import type { CreateRouteRequest } from "@/lib/api";
 import { Logger } from "@/lib/logger";
-import { useRoutingStore } from "@/stores/routingStore";
 
 import { createDefaultBackend, type LocalRoute, type LocalRouteBackend } from "./localRouteDb";
 

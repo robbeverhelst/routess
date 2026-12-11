@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 
+import { routeDraftCommands } from "@/features/routing/routeDraftCommands";
+import { useDraftMode } from "@/features/routing/routingStore";
 import { useUserRoutes } from "@/lib/api-queries";
 import { hasStoredUser } from "@/lib/auth-state";
 import { useT } from "@/lib/i18n";
-import { useDraftMode, useSetMode } from "@/stores/routingStore";
 import { useToastStore } from "@/stores/toastStore";
 
 // Validates the persisted RouteDraft.mode binding on app boot. If the editing
@@ -14,7 +15,6 @@ import { useToastStore } from "@/stores/toastStore";
 export function useRouteDraftRehydration(): void {
 	const t = useT();
 	const mode = useDraftMode();
-	const setMode = useSetMode();
 	const pushToast = useToastStore((s) => s.push);
 	const isAuthenticated = hasStoredUser();
 	const { data: routes, isSuccess } = useUserRoutes();
@@ -30,7 +30,7 @@ export function useRouteDraftRehydration(): void {
 		// Drop it so the user starts in unsaved mode with their waypoints.
 		if (!isAuthenticated) {
 			checkedRef.current = true;
-			setMode({ kind: "unsaved" });
+			routeDraftCommands.unbind();
 			pushToast({ kind: "info", title: t("plan.bindingDropped"), body: t("plan.bindingDroppedSignedOut") });
 			return;
 		}
@@ -38,7 +38,7 @@ export function useRouteDraftRehydration(): void {
 		const stillExists = routes.some((r) => r.id === mode.routeId);
 		checkedRef.current = true;
 		if (stillExists) return;
-		setMode({ kind: "unsaved" });
+		routeDraftCommands.unbind();
 		pushToast({ kind: "info", title: t("plan.bindingDropped"), body: t("plan.bindingDroppedMissing") });
-	}, [mode, isAuthenticated, isSuccess, routes, setMode, pushToast, t]);
+	}, [mode, isAuthenticated, isSuccess, routes, pushToast, t]);
 }

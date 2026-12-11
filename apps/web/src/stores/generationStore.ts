@@ -1,5 +1,6 @@
 import type {
 	Coordinate,
+	GenerationCandidateWire,
 	GenerationFailureCode,
 	Heading,
 	ProGatedFeature,
@@ -19,20 +20,13 @@ export type GenerationFailureView =
 	| { code: "pro_required"; feature: ProGatedFeature };
 
 // Client-side view of one GenerationCandidate (geometry already decoded).
-export interface GenerationCandidateView {
-	bearingDeg: number;
+// The wire fields pass through unchanged; only the vias and the RoutePath
+// are reshaped.
+export interface GenerationCandidateView extends Omit<GenerationCandidateWire, "viaPoints" | "shape"> {
 	viaPoints: Coordinate[];
 	/** Parallel to viaPoints: Node ref / landmark name when the via has one. */
 	viaMeta: ({ ref?: string; name?: string } | undefined)[];
 	geometry: Coordinate[];
-	distanceKm: number;
-	durationSeconds: number;
-	overlapPct: number;
-	score: number;
-	lowQuality: boolean;
-	/** NetworkFit %, only present when knooppunt mode found a Node pool. */
-	networkFitPct?: number;
-	surfaceMetersByBucket: Record<"paved" | "compacted" | "unpaved" | "path", number>;
 	/** Computed client-side after candidates arrive; null while sampling. */
 	elevationGainM: number | null;
 }

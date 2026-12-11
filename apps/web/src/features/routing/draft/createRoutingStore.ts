@@ -1,3 +1,13 @@
+import type {
+	Coordinate,
+	Logger,
+	Provenance,
+	RouteActivity,
+	RouteVisibility,
+	RoutingPreferences,
+	Waypoint,
+	WaypointType,
+} from "@routess/core";
 import { create } from "zustand";
 import { createJSONStorage, persist, type PersistOptions } from "zustand/middleware";
 
@@ -9,9 +19,7 @@ import {
 	recordSnapshot,
 	redoStep,
 	undoStep,
-} from "../history";
-import type { Provenance, RoutingPreferences } from "../routing/types";
-import type { Coordinate, Logger, RouteActivity, RouteVisibility, Waypoint, WaypointType } from "../types";
+} from "./history";
 
 // ===== STATE & ACTIONS =====
 
