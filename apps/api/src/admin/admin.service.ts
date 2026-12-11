@@ -20,6 +20,16 @@ import {
 } from "../entitlements/plan-status";
 import { ownerRouteCountSql } from "../route-library/route-library.service";
 import { TtlCache } from "./admin-cache";
+import {
+	type AdminListSql,
+	adminListSql,
+	adminPage,
+	isoOrNull,
+	numberOrNull,
+	orderBySql,
+	type SortDir,
+	SqlWhere,
+} from "./admin-list-query";
 import { AdminProService } from "./admin-pro.service";
 import type { AdminRouteDetailDto, AdminRouteListDto, AdminRouteListItemDto } from "./dto/admin-route.dto";
 import type {
@@ -48,7 +58,7 @@ const GENERATION_EVENTS = {
 	failed: "route_generation_failed",
 } as const;
 
-export type SortDir = "asc" | "desc";
+export type { SortDir } from "./admin-list-query";
 
 // Allowlists: the request only ever picks a key, never supplies SQL.
 const USER_SORT_COLUMNS: Record<string, string> = {
@@ -74,12 +84,6 @@ const ROUTE_SORT_COLUMNS: Record<string, string> = {
 
 export const ADMIN_USER_SORTS = Object.keys(USER_SORT_COLUMNS);
 export const ADMIN_ROUTE_SORTS = Object.keys(ROUTE_SORT_COLUMNS);
-
-function orderBySql(columns: Record<string, string>, sort: string | undefined, dir: SortDir, tiebreak: string): string {
-	const column = (sort && columns[sort]) || columns.createdAt;
-	const direction = dir === "asc" ? "asc" : "desc";
-	return `order by ${column} ${direction} nulls last, ${tiebreak} desc`;
-}
 
 interface RawCount {
 	count: number | string;
@@ -207,54 +211,16 @@ export class AdminService {
 		sort?: string;
 		dir?: SortDir;
 	}): Promise<AdminUserListDto> {
-		const page = Math.max(1, params.page);
-		const pageSize = Math.min(100, Math.max(1, params.pageSize));
+		const page = adminPage(params.page, params.pageSize);
 		const search = params.search?.trim();
 
-		const whereClauses: string[] = [params.deletedOnly ? `u."deleted_at" is not null` : `u."deleted_at" is null`];
-		// PLAN_SUMMARY_JOINS_SQL comes before the where clause and binds `now`.
-		const args: Array<string | number | boolean | Date> = [new Date()];
-		if (search) {
-			whereClauses.push(`(u."email" ilike ? or u."name" ilike ?)`);
-			args.push(`%${search}%`, `%${search}%`);
-		}
-		if (params.role) {
-			whereClauses.push(`u."role" = ?`);
-			args.push(params.role);
-		}
-		if (params.verified !== undefined) {
-			whereClauses.push(`u."is_email_verified" = ?`);
-			args.push(params.verified);
-		}
-		if (params.plan?.length) {
-			whereClauses.push(`${PLAN_KIND_SQL} in (${params.plan.map(() => "?").join(", ")})`);
-			args.push(...params.plan);
-		}
-		const whereSql = whereClauses.join(" and ");
-		const orderSql = orderBySql(USER_SORT_COLUMNS, params.sort, params.dir ?? "desc", `u."id"`);
+		const where = new SqlWhere(params.deletedOnly ? `u."deleted_at" is not null` : `u."deleted_at" is null`);
+		if (search) where.and(`(u."email" ilike ? or u."name" ilike ?)`, `%${search}%`, `%${search}%`);
+		if (params.role) where.and(`u."role" = ?`, params.role);
+		if (params.verified !== undefined) where.and(`u."is_email_verified" = ?`, params.verified);
+		where.in(PLAN_KIND_SQL, params.plan);
 
-		const totalRows = (await this.em
-			.getConnection()
-			.execute(
-				`select count(*)::int as count from "user" u ${PLAN_SUMMARY_JOINS_SQL} where ${whereSql}`,
-				args,
-			)) as RawCount[];
-		const total = Number(totalRows[0]?.count ?? 0);
-
-		const offset = (page - 1) * pageSize;
-		const rows = (await this.em.getConnection().execute(
-			`select u."id", u."email", u."name", u."role", u."is_email_verified" as "isEmailVerified",
-			        u."created_at" as "createdAt", u."deleted_at" as "deletedAt",
-			        (select max(s."last_activity") from "session" s where s."user_id" = u."id") as "lastActiveAt",
-			        ${ownerRouteCountSql("u")} as "routeCount",
-			        ${PLAN_KIND_SQL} as "planKind", ${PRO_UNTIL_SQL} as "proUntil", ${PRO_PERMANENT_SQL} as "proPermanent"
-			 from "user" u
-			 ${PLAN_SUMMARY_JOINS_SQL}
-			 where ${whereSql}
-			 ${orderSql}
-			 limit ? offset ?`,
-			[...args, pageSize, offset],
-		)) as Array<{
+		const { total, rows } = await this.runList<{
 			id: number;
 			email: string;
 			name: string;
@@ -267,7 +233,21 @@ export class AdminService {
 			planKind: PlanKind;
 			proUntil: Date | string | null;
 			proPermanent: boolean;
-		}>;
+		}>(
+			adminListSql({
+				columns: `u."id", u."email", u."name", u."role", u."is_email_verified" as "isEmailVerified",
+			        u."created_at" as "createdAt", u."deleted_at" as "deletedAt",
+			        (select max(s."last_activity") from "session" s where s."user_id" = u."id") as "lastActiveAt",
+			        ${ownerRouteCountSql("u")} as "routeCount",
+			        ${PLAN_KIND_SQL} as "planKind", ${PRO_UNTIL_SQL} as "proUntil", ${PRO_PERMANENT_SQL} as "proPermanent"`,
+				from: `from "user" u ${PLAN_SUMMARY_JOINS_SQL}`,
+				where,
+				orderBy: orderBySql(USER_SORT_COLUMNS, params.sort, params.dir ?? "desc", `u."id"`),
+				page,
+				// PLAN_SUMMARY_JOINS_SQL comes before the where clause and binds `now`.
+				leadingArgs: [new Date()],
+			}),
+		);
 
 		const items: AdminUserListItemDto[] = rows.map((row) => ({
 			id: row.id,
@@ -277,17 +257,17 @@ export class AdminService {
 			isEmailVerified: row.isEmailVerified,
 			routeCount: Number(row.routeCount ?? 0),
 			createdAt: new Date(row.createdAt).toISOString(),
-			lastActiveAt: row.lastActiveAt ? new Date(row.lastActiveAt).toISOString() : null,
-			deletedAt: row.deletedAt ? new Date(row.deletedAt).toISOString() : null,
+			lastActiveAt: isoOrNull(row.lastActiveAt),
+			deletedAt: isoOrNull(row.deletedAt),
 			plan: {
 				kind: row.planKind,
 				plan: row.planKind === "free" || row.planKind === "pro_expired" ? "free" : "pro",
-				proUntil: row.proUntil ? new Date(row.proUntil).toISOString() : null,
+				proUntil: isoOrNull(row.proUntil),
 				permanent: Boolean(row.proPermanent),
 			},
 		}));
 
-		return { items, total, page, pageSize };
+		return { items, total, page: page.page, pageSize: page.pageSize };
 	}
 
 	async getUserDetail(id: number): Promise<AdminUserDetailDto> {
@@ -361,59 +341,22 @@ export class AdminService {
 		sort?: string;
 		dir?: SortDir;
 	}): Promise<AdminRouteListDto> {
-		const page = Math.max(1, params.page);
-		const pageSize = Math.min(100, Math.max(1, params.pageSize));
+		const page = adminPage(params.page, params.pageSize);
 		const search = params.search?.trim();
 
-		const whereClauses: string[] = [params.deletedOnly ? `r."deleted_at" is not null` : `r."deleted_at" is null`];
-		const args: Array<string | number> = [];
-		if (search) {
-			whereClauses.push(`r."name" ilike ?`);
-			args.push(`%${search}%`);
-		}
-		if (params.userId !== undefined) {
-			whereClauses.push(`r."user_id" = ?`);
-			args.push(params.userId);
-		}
-		if (params.visibility?.length) {
-			const placeholders = params.visibility.map(() => "?").join(", ");
-			whereClauses.push(`r."visibility" in (${placeholders})`);
-			args.push(...params.visibility);
-		}
-		if (params.activity?.length) {
-			const placeholders = params.activity.map(() => "?").join(", ");
-			whereClauses.push(`r."activity" in (${placeholders})`);
-			args.push(...params.activity);
-		}
+		const where = new SqlWhere(params.deletedOnly ? `r."deleted_at" is not null` : `r."deleted_at" is null`);
+		if (search) where.and(`r."name" ilike ?`, `%${search}%`);
+		if (params.userId !== undefined) where.and(`r."user_id" = ?`, params.userId);
+		where.in(`r."visibility"`, params.visibility);
+		where.in(`r."activity"`, params.activity);
 		if (params.problemsOnly) {
 			// "Saved-while-broken": geometry never landed even though provenance
 			// implies a computed RoutePath should exist. ::text compare works for
 			// both json and jsonb columns and treats null + empty array alike.
-			whereClauses.push(
-				`(r."geometry" is null or r."geometry"::text = '[]') and r."provenance" in ('valhalla', 'generation')`,
-			);
+			where.and(`(r."geometry" is null or r."geometry"::text = '[]') and r."provenance" in ('valhalla', 'generation')`);
 		}
-		const whereSql = whereClauses.join(" and ");
-		const orderSql = orderBySql(ROUTE_SORT_COLUMNS, params.sort, params.dir ?? "desc", `r."id"`);
 
-		const totalRows = (await this.em
-			.getConnection()
-			.execute(`select count(*)::int as count from "route" r where ${whereSql}`, args)) as RawCount[];
-		const total = Number(totalRows[0]?.count ?? 0);
-
-		const offset = (page - 1) * pageSize;
-		const rows = (await this.em.getConnection().execute(
-			`select r."id", r."name", r."activity", r."visibility",
-			        r."distance", r."duration", r."elevation_gain" as "elevationGain",
-			        r."created_at" as "createdAt", r."deleted_at" as "deletedAt",
-			        u."id" as "ownerId", u."email" as "ownerEmail", u."name" as "ownerName"
-			 from "route" r
-			 join "user" u on u."id" = r."user_id"
-			 where ${whereSql}
-			 ${orderSql}
-			 limit ? offset ?`,
-			[...args, pageSize, offset],
-		)) as Array<{
+		const { total, rows } = await this.runList<{
 			id: number;
 			name: string;
 			activity: string | null;
@@ -426,22 +369,43 @@ export class AdminService {
 			ownerId: number;
 			ownerEmail: string;
 			ownerName: string;
-		}>;
+		}>(
+			adminListSql({
+				columns: `r."id", r."name", r."activity", r."visibility",
+			        r."distance", r."duration", r."elevation_gain" as "elevationGain",
+			        r."created_at" as "createdAt", r."deleted_at" as "deletedAt",
+			        u."id" as "ownerId", u."email" as "ownerEmail", u."name" as "ownerName"`,
+				from: `from "route" r join "user" u on u."id" = r."user_id"`,
+				// The count needs no owner columns.
+				countFrom: `from "route" r`,
+				where,
+				orderBy: orderBySql(ROUTE_SORT_COLUMNS, params.sort, params.dir ?? "desc", `r."id"`),
+				page,
+			}),
+		);
 
 		const items: AdminRouteListItemDto[] = rows.map((row) => ({
 			id: row.id,
 			name: row.name,
 			activity: row.activity,
 			visibility: row.visibility,
-			distance: row.distance == null ? null : Number(row.distance),
-			duration: row.duration == null ? null : Number(row.duration),
-			elevationGain: row.elevationGain == null ? null : Number(row.elevationGain),
+			distance: numberOrNull(row.distance),
+			duration: numberOrNull(row.duration),
+			elevationGain: numberOrNull(row.elevationGain),
 			owner: { id: row.ownerId, email: row.ownerEmail, name: row.ownerName },
 			createdAt: new Date(row.createdAt).toISOString(),
-			deletedAt: row.deletedAt ? new Date(row.deletedAt).toISOString() : null,
+			deletedAt: isoOrNull(row.deletedAt),
 		}));
 
-		return { items, total, page, pageSize };
+		return { items, total, page: page.page, pageSize: page.pageSize };
+	}
+
+	// Runs an admin list's count and page statements.
+	private async runList<Row>(sql: AdminListSql): Promise<{ total: number; rows: Row[] }> {
+		const connection = this.em.getConnection();
+		const totalRows = (await connection.execute(sql.countSql, sql.countArgs)) as RawCount[];
+		const rows = (await connection.execute(sql.pageSql, sql.pageArgs)) as Row[];
+		return { total: Number(totalRows[0]?.count ?? 0), rows };
 	}
 
 	async getRouteDetail(id: number): Promise<AdminRouteDetailDto> {
