@@ -1,16 +1,7 @@
-import { createHash } from "node:crypto";
-
 import { EntityManager, EntityRepository, type FilterQuery } from "@mikro-orm/core";
 import { InjectRepository } from "@mikro-orm/nestjs";
 import { Injectable, NotFoundException } from "@nestjs/common";
-import {
-	externalRouteLink,
-	routeBoundingBox,
-	SEED_ADAPTERS,
-	type SeedAdapter,
-	seedAdapterByKey,
-	type SeedRoute,
-} from "@routess/core";
+import { externalRouteLink, SEED_ADAPTERS, type SeedAdapter, seedAdapterByKey, type SeedRoute } from "@routess/core";
 
 import { ExternalRoute } from "../entities/external-route.entity";
 import { SeedSource } from "../entities/seed-source.entity";
@@ -22,6 +13,7 @@ import {
 } from "../routes/dto/public-routes-query.dto";
 import type { ExternalRouteResponseDto } from "./dto/external-route-response.dto";
 import { toExternalRouteResponseDto, toExternalRouteSummaryDto } from "./external-route.mapper";
+import { isRefreshDue, nextRefreshDue, planSeedUpsert, seedFeeds, seedRouteFields } from "./seed-reconcile";
 
 // Mirror of PUBLIC_SUMMARY_FIELDS on the Route side: everything
 // toExternalRouteSummaryDto and the Indexable gate read, and nothing else.
@@ -93,21 +85,6 @@ export async function defaultSeedFetch(url: string, timeoutMs = SEED_FETCH_TIMEO
 	});
 	if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${url}`);
 	return res.text();
-}
-
-function contentHash(seed: SeedRoute): string {
-	const h = createHash("sha256");
-	h.update(
-		JSON.stringify({
-			name: seed.name,
-			description: seed.description ?? "",
-			activity: seed.activity ?? "",
-			tags: seed.tags ?? [],
-			distance: seed.distance ?? null,
-			geometry: seed.geometry,
-		}),
-	);
-	return h.digest("hex");
 }
 
 @Injectable()
@@ -200,24 +177,12 @@ export class ExternalRoutesService {
 			return { source: source.key, skipped: "blocked" };
 		}
 		const adapter = seedAdapterByKey(source.key);
-		// Multi-feed sources (per-route downloads) carry their URLs in the
-		// adapter metadata; single-feed sources use the row's feedUrl (which
-		// an operator may override).
-		const feeds = adapter?.meta.feedUrls?.length
-			? adapter.meta.feedUrls
-			: source.feedUrl
-				? [{ url: source.feedUrl, label: undefined as string | undefined }]
-				: [];
+		const feeds = seedFeeds(source, adapter);
 		if (feeds.length === 0) {
 			return { source: source.key, skipped: "manual" };
 		}
-		if (!force) {
-			const dueAt = source.lastRefreshedAt
-				? source.lastRefreshedAt.getTime() + source.refreshIntervalDays * 86_400_000
-				: 0;
-			if (Date.now() < dueAt) {
-				return { source: source.key, skipped: "not-due" };
-			}
+		if (!force && !isRefreshDue(source)) {
+			return { source: source.key, skipped: "not-due" };
 		}
 		if (!adapter) {
 			return { source: source.key, error: "no adapter registered" };
@@ -255,12 +220,8 @@ export class ExternalRoutesService {
 					this.externalRouteRepository.count({ source: source.id }),
 					this.externalRouteRepository.count({ source: source.id }, { filters: { softDelete: false } }),
 				]);
-				const automatic =
-					source.status === "green" && (!!source.feedUrl || !!seedAdapterByKey(source.key)?.meta.feedUrls?.length);
-				const nextRefreshAt =
-					automatic && source.lastRefreshedAt
-						? new Date(source.lastRefreshedAt.getTime() + source.refreshIntervalDays * 86_400_000).toISOString()
-						: null;
+				const automatic = source.status === "green" && seedFeeds(source, seedAdapterByKey(source.key)).length > 0;
+				const nextRefreshAt = automatic ? (nextRefreshDue(source)?.toISOString() ?? null) : null;
 				return {
 					key: source.key,
 					displayName: source.displayName,
@@ -287,73 +248,36 @@ export class ExternalRoutesService {
 		if (source.status === "red") {
 			throw new Error(`Refusing to ingest blocklisted SeedSource '${sourceKey}'`);
 		}
-		const result: UpsertResult = { inserted: 0, updated: 0, unchanged: 0, removed: 0 };
-
 		// Existing rows for this source, including soft-deleted, so a returning
 		// record is revived rather than duplicated.
 		const existing = await this.externalRouteRepository.find({ source: source.id }, { filters: { softDelete: false } });
-		const byRecordId = new Map(existing.map((r) => [r.sourceRecordId, r]));
-		const seenRecordIds = new Set<string>();
+		const plan = planSeedUpsert(existing, seeds);
 
-		for (const rawSeed of seeds) {
-			// Clamp wire-size fields; open-data names occasionally run long.
-			const seed = { ...rawSeed, name: rawSeed.name.slice(0, 255), description: rawSeed.description?.slice(0, 2000) };
-			// In-batch duplicate: keep the first occurrence (multi-feed inputs
-			// can repeat a record id), never double-insert into the unique key.
-			if (seenRecordIds.has(seed.sourceRecordId)) continue;
-			seenRecordIds.add(seed.sourceRecordId);
-			const hash = contentHash(seed);
-			const box = routeBoundingBox(seed.geometry);
-			const current = byRecordId.get(seed.sourceRecordId);
-			if (!current) {
-				const route = this.externalRouteRepository.create({
-					name: seed.name,
-					description: seed.description,
-					activity: seed.activity,
-					tags: seed.tags ?? [],
-					geometry: seed.geometry,
-					distance: seed.distance,
-					bboxMinLat: box?.minLat,
-					bboxMaxLat: box?.maxLat,
-					bboxMinLng: box?.minLng,
-					bboxMaxLng: box?.maxLng,
+		for (const { seed, hash } of plan.inserts) {
+			this.em.persist(
+				this.externalRouteRepository.create({
+					...seedRouteFields(seed, hash),
 					source: source.id,
 					sourceRecordId: seed.sourceRecordId,
 					sourceUpdatedAt: seed.sourceUpdatedAt ? new Date(seed.sourceUpdatedAt) : undefined,
-					contentHash: hash,
-				});
-				this.em.persist(route);
-				result.inserted++;
-				continue;
-			}
-			const wasDeleted = current.deletedAt != null;
-			if (current.contentHash === hash && !wasDeleted) {
-				result.unchanged++;
-				continue;
-			}
-			current.name = seed.name;
-			current.description = seed.description;
-			current.activity = seed.activity;
-			current.tags = seed.tags ?? [];
-			current.geometry = seed.geometry;
-			current.distance = seed.distance;
-			current.bboxMinLat = box?.minLat;
-			current.bboxMaxLat = box?.maxLat;
-			current.bboxMinLng = box?.minLng;
-			current.bboxMaxLng = box?.maxLng;
-			current.sourceUpdatedAt = seed.sourceUpdatedAt ? new Date(seed.sourceUpdatedAt) : current.sourceUpdatedAt;
-			current.contentHash = hash;
-			current.deletedAt = undefined;
-			result.updated++;
+				}),
+			);
 		}
-
+		for (const { row, seed, hash } of plan.updates) {
+			Object.assign(row, seedRouteFields(seed, hash));
+			row.sourceUpdatedAt = seed.sourceUpdatedAt ? new Date(seed.sourceUpdatedAt) : row.sourceUpdatedAt;
+			row.deletedAt = undefined;
+		}
 		// Soft-delete records that disappeared from the source feed.
-		for (const route of existing) {
-			if (!seenRecordIds.has(route.sourceRecordId) && route.deletedAt == null) {
-				route.deletedAt = new Date();
-				result.removed++;
-			}
+		for (const route of plan.removals) {
+			route.deletedAt = new Date();
 		}
+		const result: UpsertResult = {
+			inserted: plan.inserts.length,
+			updated: plan.updates.length,
+			unchanged: plan.unchanged,
+			removed: plan.removals.length,
+		};
 
 		source.lastRefreshedAt = new Date();
 		await this.em.flush();
