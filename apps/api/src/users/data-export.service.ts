@@ -1,7 +1,7 @@
 import { EntityRepository } from "@mikro-orm/core";
 import { InjectRepository } from "@mikro-orm/nestjs";
 import { BadRequestException, Injectable } from "@nestjs/common";
-import { normalizeUserPreferences } from "@routess/core";
+import { buildRouteGpx, normalizeUserPreferences } from "@routess/core";
 import JSZip from "jszip";
 
 import { Entitlement } from "../entities/entitlement.entity";
@@ -16,16 +16,6 @@ import { RouteLibraryService } from "../route-library/route-library.service";
 // future work (ADR worth writing if/when it lands).
 const MAX_EXPORT_ROUTES = 1000;
 
-const ROUTESS_GPX_NS = "https://routess.app/gpx/1";
-
-const escapeXml = (value: string): string =>
-	value
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/"/g, "&quot;")
-		.replace(/'/g, "&apos;");
-
 function slugify(value: string): string {
 	return (
 		value
@@ -38,39 +28,15 @@ function slugify(value: string): string {
 	);
 }
 
-function routeToGpx(route: Route): string {
-	const waypoints = Array.isArray(route.waypoints) ? route.waypoints : [];
-	const trkpts = Array.isArray(route.geometry) ? route.geometry : [];
-	let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
-	xml += `<gpx version="1.1" creator="Routess" xmlns="http://www.topografix.com/GPX/1/1" xmlns:routess="${ROUTESS_GPX_NS}">\n`;
-	xml += `  <metadata>\n`;
-	xml += `    <name>${escapeXml(route.name)}</name>\n`;
-	xml += `    <time>${route.createdAt.toISOString()}</time>\n`;
-	xml += `  </metadata>\n`;
-
-	if (waypoints.length > 0) {
-		xml += `  <rte>\n    <name>${escapeXml(route.name)}</name>\n`;
-		for (const wp of waypoints) {
-			xml += `    <rtept lat="${wp.coord[1]}" lon="${wp.coord[0]}">\n`;
-			if (wp.name) xml += `      <name>${escapeXml(wp.name)}</name>\n`;
-			xml += `      <extensions>\n`;
-			xml += `        <routess:type>${wp.type}</routess:type>\n`;
-			xml += `      </extensions>\n`;
-			xml += `    </rtept>\n`;
-		}
-		xml += `  </rte>\n`;
-	}
-
-	if (trkpts.length > 0) {
-		xml += `  <trk>\n    <name>${escapeXml(route.name)}</name>\n    <trkseg>\n`;
-		for (const [lon, lat] of trkpts) {
-			xml += `      <trkpt lat="${lat}" lon="${lon}"></trkpt>\n`;
-		}
-		xml += `    </trkseg>\n  </trk>\n`;
-	}
-
-	xml += `</gpx>\n`;
-	return xml;
+// The same writer as the per-Route GPX download; stamped with the Route's
+// creation time so re-exporting an unchanged library gives the same files.
+export function routeToGpx(route: Route): string {
+	return buildRouteGpx({
+		name: route.name,
+		waypoints: Array.isArray(route.waypoints) ? route.waypoints : [],
+		geometry: Array.isArray(route.geometry) ? route.geometry : [],
+		time: route.createdAt,
+	});
 }
 
 const README = `routess data export
