@@ -67,7 +67,7 @@
 		"class-validator": "^0.15.0",
 		"compression": "^1.8.0",
 		"google-auth-library": "^11.0.0",
-		"helmet": "^8.1.0",
+		"helmet": "^9.0.0",
 		"ioredis": "^6.0.0",
 		"jszip": "^3.10.1",
 		"nestjs-pino": "^5.0.0",
