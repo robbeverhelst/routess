@@ -8,3 +8,4 @@ export * from "./public-route-link";
 export * from "./waypointSelection";
 export * from "./slug";
 export * from "./staticMapPreview";
+export * from "./xml";
