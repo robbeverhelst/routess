@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 import { type ExecutionContext, Injectable } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
+import { INTERNAL_REQUEST_HEADER } from "@routess/core";
 
 import { PAT_TOKEN_PREFIX } from "../personal-access-tokens.service";
 
@@ -20,10 +21,10 @@ import { PAT_TOKEN_PREFIX } from "../personal-access-tokens.service";
 export class AuthAwareThrottlerGuard extends ThrottlerGuard {
 	// The landing's server-side renders all come from one address, so a crawler
 	// burst used up that address's bucket and the public pages answered 500.
-	// Requests carrying the deployment's INTERNAL_KEY (x-routess-internal) skip it.
+	// Requests carrying the deployment's INTERNAL_KEY (INTERNAL_REQUEST_HEADER) skip it.
 	protected override async shouldSkip(context: ExecutionContext): Promise<boolean> {
 		const req = context.switchToHttp().getRequest<{ headers?: Record<string, unknown> }>();
-		if (isInternalRequest(req?.headers?.["x-routess-internal"], process.env.INTERNAL_KEY)) return true;
+		if (isInternalRequest(req?.headers?.[INTERNAL_REQUEST_HEADER], process.env.INTERNAL_KEY)) return true;
 		return super.shouldSkip(context);
 	}
 

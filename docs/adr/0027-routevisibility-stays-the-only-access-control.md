@@ -20,6 +20,10 @@ A consequence of the same principle: the **Feed is a derived view, not a stored 
 
 The **Admin** role (ADR 0015) operates outside RouteVisibility entirely. The admin API already reads any User's Route metadata regardless of visibility (name, owner, addresses, stats) for operational and moderation purposes. As of the admin route-inspection work, this carve-out explicitly extends to a Route's **RoutePath** geometry: an Admin can view the full map of any Route, including `private` ones, in the admin surface. This is an out-of-band operator capability gated by the admin role and audit-logged, not a widening of RouteVisibility for ordinary read paths. RouteVisibility remains the only access-control concept for every non-admin reader.
 
+## Owner-only fields (December 2026)
+
+A Route response has two shapes, chosen by the viewer, not by the endpoint. The owner's shape carries `favourite` and `shareToken`; anyone else's carries neither, except that a Route read by its share token echoes that token back (the viewer already holds it). This covers a public Route read by id, the by-user listing, and the members of someone else's Collection: a Collection makes its non-private members readable, but it does not hand out an unlisted member's own link. Without this, a stranger who once read a public Route kept a working link after the owner flipped it to `unlisted`. `RouteAccess` and the viewer-aware `toRouteResponseDto` are where the API applies this (deepening report 2026-12, opportunity 1).
+
 ## References
 
 - ADR 0025 (public route page URL; the URL is the capability)

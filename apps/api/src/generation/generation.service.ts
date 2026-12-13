@@ -1,151 +1,44 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import {
-	anchoredViaFraction,
+	type AnchorContext,
 	anchorSnapRadiusKm,
-	bikeNetworkFraction,
-	bucketFromValhallaSurface,
-	bucketMatchesPreference,
-	type CandidateEdge,
-	type CandidatePlan,
 	closestPointOnSegment,
-	collectSurfaceAnchors,
 	type Coordinate,
-	corridorSanity,
-	decodePolyline6,
 	destinationPoint,
-	encodePolyline6,
 	type GenerationAnchor,
 	type GenerationFailureCode,
+	type GenerationOutcome,
 	haversineDistance,
-	injectRequiredAnchors,
-	isLowQuality,
-	isochroneContourKm,
+	INACTIVE_ANCHORS,
 	loopRadiusKm,
 	MAX_REQUIRED_ANCHORS,
-	NODE_NETWORK_VIA_COUNT,
-	OVERLAP_WARN_LIMIT,
-	planAtoBCandidates,
-	planCandidateFan,
-	planIsochroneCandidates,
-	planSurfaceAnchoredCandidates,
-	planSurfaceWave,
-	refinePlanForDistance,
-	repairSpurVias,
-	type RoutedCandidate,
-	scoreCandidate,
-	type ScoredCandidate,
-	selectDiverseCandidates,
+	RoutingBusy,
+	runGeneration,
 	singleDetourOffsetKm,
-	snapViasToAnchors,
-	SURFACE_WAVE_TRIGGER_FIT,
-	type SurfaceBucket,
-	type SurfaceType,
+	type TracedCandidate,
 	valhallaCostingFromPreferences,
-	type ValhallaCostingRequest,
 } from "@routess/core";
 
-import {
-	type EngineLeg,
-	type LocatedEdge,
-	RoutingEngine,
-	RoutingNoPathError,
-	RoutingShedError,
-	type TracedEdge,
-} from "../routing/routing-engine";
+import { RoutingEngine, RoutingShedError } from "../routing/routing-engine";
 import { ROUTE_GENERATION_COMPLETED, type RouteGenerationCompletedEvent } from "../telemetry/domain-events";
 import type { GenerateRequestDto, GenerateResponseDto, GenerationCandidateDto } from "./dto/generate.dto";
 import { nodeKindForActivity, NodeNetworksService } from "./node-networks.service";
+import { RoutingEnginePort } from "./routing-engine-port";
 
-// Orchestrates the RouteGeneration pipeline (ADR-0029): the pure stages live
-// in @routess/core; this service owns the RoutingEngine calls — one batched
-// locate for snap validation, then per candidate a route (via points typed
-// `through` so the router cannot U-turn at them) and an edge trace for
-// way-level Overlap + surface composition.
+// The RouteGeneration Adapter (ADR-0029): fills the anchors stage (explicit
+// anchors plus the NodeNetwork pool, ADR-0037), runs core's runGeneration over
+// a RoutingEnginePort, emits ROUTE_GENERATION_COMPLETED and maps candidates
+// to the response.
 
 // Keep a single generation's fan from monopolising the shared 32-call
 // concurrency cap (which sheds, not queues).
 const MAX_PARALLEL_CANDIDATES = 4;
 
-/** A start that snaps further than this is effectively somewhere else. */
-const MAX_START_SNAP_KM = 0.5;
-
-// A via snapped onto one of these is a guaranteed silly detour (driveways,
-// parking aisles); skip such edges when a better candidate edge exists.
-const BAD_EDGE_USES = new Set(["driveway", "parking_aisle", "parking", "alley", "emergency_access", "drive_through"]);
-
-// Reach = how much network is connected through the edge (capped at 50 by
-// /locate). Tiny values mean a dead-end pocket; the loop would spur in and
-// straight back out.
-const MIN_EDGE_REACH = 10;
-
-// How far around a via /locate searches for an edge on the preferred surface
-// (the surface nudge). Within the via snap allowance, which is ≥500m.
-const SURFACE_NUDGE_RADIUS_M = 500;
-
-// Surface-wave iteration: re-anchor on each new loop's fresh surface, stopping
-// when a round adds little fit. Bounded so a generation can't fan out forever.
-const MAX_WAVE_ROUNDS = 3;
-const WAVE_IMPROVEMENT_EPSILON = 0.05;
-
-// An anchored candidate steers through gravel by force, which risks spur-in-
-// and-back excursions. Reject any the app would badge as low quality: a clean
-// fan loop beats a gravelly one riddled with dead-ends. (= OVERLAP_WARN_LIMIT.)
-const WAVE_MAX_OVERLAP = OVERLAP_WARN_LIMIT;
-
-function pickViaEdge(edges: LocatedEdge[] | undefined, pref: SurfaceType): LocatedEdge | null {
-	const usable = edges ?? [];
-	if (usable.length === 0) return null;
-	const preferred = usable.filter((e) => !BAD_EDGE_USES.has(e.use ?? "") && e.reach >= MIN_EDGE_REACH);
-	let pool = preferred.length > 0 ? preferred : usable;
-	// The surface nudge: with a strict preference, a farther edge on the right
-	// surface beats the nearest one on the wrong surface; the via then drags
-	// the whole loop onto that network (Valhalla never detours for surface on
-	// its own; vias are the only lever that can).
-	if (pref !== "mixed") {
-		const matching = pool.filter((e) => {
-			const surface = e.surface;
-			return typeof surface === "string" && bucketMatchesPreference(bucketFromValhallaSurface(surface), pref);
-		});
-		if (matching.length > 0) pool = matching;
-	}
-	// Among acceptable edges, nearest to the requested point wins.
-	return pool.reduce((best, e) => ((e.distanceM ?? Infinity) < (best.distanceM ?? Infinity) ? e : best));
-}
-
-interface RoutedLeg {
-	geometry: Coordinate[];
-	shape: string;
-	distanceKm: number;
-	durationSeconds: number;
-}
-
 class GenerationFailure extends Error {
 	constructor(readonly failureCode: GenerationFailureCode) {
 		super(failureCode);
 	}
-}
-
-/**
- * The anchors stage state for one generation (ADR-0037). `pool` attracts
- * vias; `required` is injected into every candidate; `networkFitMode` says
- * how NetworkFit is measured (cycle: network edges; walk/run: anchored vias;
- * null: knooppunt mode inactive, score and response omit NetworkFit).
- */
-interface AnchorContext {
-	pool: GenerationAnchor[];
-	required: GenerationAnchor[];
-	snapRadiusKm: number;
-	networkFitMode: "bike-edges" | "anchored-vias" | null;
-}
-
-const INACTIVE_ANCHORS: AnchorContext = { pool: [], required: [], snapRadiusKm: 0, networkFitMode: null };
-
-/** Apply the anchors stage to one geometric plan. */
-function applyAnchors(plan: CandidatePlan, ctx: AnchorContext, start: Coordinate): CandidatePlan {
-	let result = ctx.pool.length > 0 ? snapViasToAnchors(plan, ctx.pool, ctx.snapRadiusKm) : plan;
-	if (ctx.required.length > 0) result = injectRequiredAnchors(result, ctx.required, start);
-	return result;
 }
 
 /** Nearest point on the loop geometry, refined onto the adjacent segments. */
@@ -186,13 +79,11 @@ export class GenerationService {
 
 	async generate(request: GenerateRequestDto): Promise<GenerateResponseDto> {
 		const startedAt = performance.now();
-		let valhallaCalls = 0;
-		const countCall = <T>(promise: Promise<T>): Promise<T> => {
-			valhallaCalls++;
-			return promise;
-		};
-
-		const emit = (outcome: "succeeded" | "failed", extra: Partial<RouteGenerationCompletedEvent> = {}) => {
+		const emit = (
+			outcome: "succeeded" | "failed",
+			valhallaCalls: number,
+			extra: Partial<RouteGenerationCompletedEvent> = {},
+		) => {
 			const event: RouteGenerationCompletedEvent = {
 				outcome,
 				activity: request.activity,
@@ -204,8 +95,8 @@ export class GenerationService {
 			this.eventEmitter.emit(ROUTE_GENERATION_COMPLETED, event);
 		};
 
-		const fail = (code: GenerationFailureCode, bestOverlapPct?: number): GenerateResponseDto => {
-			emit("failed", { failureCode: code, bestOverlapPct });
+		const fail = (code: GenerationFailureCode, valhallaCalls: number, bestOverlapPct?: number): GenerateResponseDto => {
+			emit("failed", valhallaCalls, { failureCode: code, bestOverlapPct });
 			return {
 				candidates: [],
 				failure: { code, ...(bestOverlapPct !== undefined ? { bestOverlapPct } : {}) },
@@ -213,77 +104,50 @@ export class GenerationService {
 		};
 
 		const start: Coordinate = [request.start.lon, request.start.lat];
-		const costing = valhallaCostingFromPreferences(request.activity, request.preferences);
-
 		const isAtoB = request.routeType === "a-to-b";
 		const end: Coordinate | undefined = isAtoB && request.end ? [request.end.lon, request.end.lat] : undefined;
-		if (isAtoB && (!end || haversineDistance(start, end) <= 0)) return fail("invalid_input");
+		if (isAtoB && (!end || haversineDistance(start, end) <= 0)) return fail("invalid_input", 0);
 
 		let anchors: AnchorContext;
 		try {
 			anchors = await this.buildAnchorContext(request, start, end);
 		} catch (err) {
-			if (err instanceof GenerationFailure) return fail(err.failureCode);
+			if (err instanceof GenerationFailure) return fail(err.failureCode, 0);
 			throw err;
 		}
 
-		// Knooppunt mode rides on via density: a 5-via ring snapped onto Nodes
-		// follows the network far better than the default 3 corners.
-		const fanViaCount = anchors.networkFitMode ? NODE_NETWORK_VIA_COUNT : undefined;
-		let plans = end
-			? planAtoBCandidates(start, end, request.targetDistanceKm, request.excludeBearings)
-			: planCandidateFan(start, request.heading, request.targetDistanceKm, request.excludeBearings, fanViaCount);
-		if (plans.length === 0) return fail("all_bearings_excluded");
-		plans = plans.map((plan) => applyAnchors(plan, anchors, start));
-
-		// One batched /locate validates the start, end, and every via point:
-		// vias in fields, water, or off-network get their candidate dropped or
-		// snapped to the correlated road position (the dead-end-spur fix).
-		let snappedPlans: CandidatePlan[];
+		const costing = valhallaCostingFromPreferences(request.activity, request.preferences);
+		let outcome: GenerationOutcome;
 		try {
-			snappedPlans = await countCall(
-				this.snapPlans(start, plans, request.targetDistanceKm, costing, request.preferences.surfacePreference, end),
+			outcome = await runGeneration(
+				{
+					start,
+					end,
+					targetDistanceKm: request.targetDistanceKm,
+					heading: request.heading,
+					surfacePreference: request.preferences.surfacePreference,
+					excludeBearings: request.excludeBearings,
+				},
+				anchors,
+				new RoutingEnginePort(this.engine, costing),
+				{ concurrency: MAX_PARALLEL_CANDIDATES, warn: (message) => this.logger.warn(message) },
 			);
 		} catch (err) {
-			if (err instanceof GenerationFailure) return fail(err.failureCode);
+			// The engine shed calls where the policy says that fails the
+			// generation: the caller gets the 503 (routing is busy), not a
+			// failure code that blames the area.
+			if (err instanceof RoutingBusy) throw new RoutingShedError();
 			throw err;
 		}
-		const scored =
-			snappedPlans.length > 0
-				? await this.routeAndScore(snappedPlans, start, request, costing, anchors, countCall, {
-						// The corridor tactic places exact-budget detours; the loop
-						// fan's ring-rescale refinement does not apply to it.
-						refineDistance: !end,
-						end,
-					})
-				: [];
 
-		// Isochrone fallback (generation v2, loops only): a fan that routes
-		// nothing usually means hostile geometry (coast, canal belt), not an
-		// unroutable area — retry once with vias on the reachability frontier.
-		let usedIsochroneFallback = false;
-		if (scored.length === 0 && !end) {
-			scored.push(...(await this.isochroneFallback(start, request, costing, anchors, countCall)));
-			usedIsochroneFallback = scored.length > 0;
+		if (outcome.failure) {
+			return fail(outcome.failure.code, outcome.engineCalls, outcome.failure.bestOverlapPct);
 		}
-		if (scored.length === 0) return fail("no_candidates_routable");
-
-		// The surface wave harvests loop anchors; the corridor tactic gets its
-		// surface bias from the locate nudge alone.
-		if (!end) {
-			scored.push(...(await this.surfaceWave(scored, plans, start, request, costing, anchors, countCall)));
-		}
-
-		const selected = selectDiverseCandidates(scored);
-		if (selected.length === 0) {
-			const bestOverlap = Math.min(...scored.map((c) => c.score.overlap));
-			return fail("all_candidates_low_quality", Math.round(bestOverlap * 100));
-		}
-
-		emit("succeeded", {
+		const selected = outcome.candidates;
+		emit("succeeded", outcome.engineCalls, {
 			candidateCount: selected.length,
 			bestOverlapPct: Math.round(selected[0].score.overlap * 100),
-			usedIsochroneFallback,
+			usedIsochroneFallback: outcome.usedIsochroneFallback,
 			...(selected[0].score.networkFit !== undefined
 				? { bestNetworkFitPct: Math.round(selected[0].score.networkFit * 100) }
 				: {}),
@@ -352,443 +216,7 @@ export class GenerationService {
 		return { pool, required, snapRadiusKm: anchorSnapRadiusKm(request.targetDistanceKm), networkFitMode };
 	}
 
-	private async snapPlans(
-		start: Coordinate,
-		plans: CandidatePlan[],
-		targetDistanceKm: number,
-		costing: ValhallaCostingRequest,
-		surfacePreference: SurfaceType,
-		end?: Coordinate,
-	): Promise<CandidatePlan[]> {
-		// A strict surface preference widens the via search so /locate returns
-		// every edge within the nudge radius, not just the nearest; pickViaEdge
-		// then snaps onto the preferred surface when one is in range.
-		const viaRadius = surfacePreference === "mixed" ? undefined : SURFACE_NUDGE_RADIUS_M;
-		const locations = [
-			{ lat: start[1], lon: start[0] },
-			...(end ? [{ lat: end[1], lon: end[0] }] : []),
-			...plans.flatMap((plan) =>
-				plan.viaPoints.map(([lon, lat]) => (viaRadius ? { lat, lon, radiusM: viaRadius } : { lat, lon })),
-			),
-		];
-
-		const results = await this.engine.locate(locations, costing, "generation");
-
-		const snappedCoord = (result: { edges: LocatedEdge[] } | undefined, pref: SurfaceType): Coordinate | null =>
-			pickViaEdge(result?.edges, pref)?.coordinate ?? null;
-
-		// /locate snaps generously (a point in open water correlates to a road
-		// kilometers away), so presence of an edge is not enough: a snap that
-		// moved the point too far would silently distort the loop instead of
-		// failing honestly. Vias may drift up to half the loop radius; the
-		// start barely at all (the user picked it deliberately).
-		const radius = loopRadiusKm(targetDistanceKm);
-		const maxViaSnapKm = Math.max(0.5, radius / 2);
-
-		// Start and end never surface-nudge: the user picked them deliberately.
-		const snappedStart = snappedCoord(results[0], "mixed");
-		if (!snappedStart || haversineDistance(start, snappedStart) > MAX_START_SNAP_KM) {
-			throw new GenerationFailure("start_not_routable");
-		}
-		if (end) {
-			const snappedEnd = snappedCoord(results[1], "mixed");
-			if (!snappedEnd || haversineDistance(end, snappedEnd) > MAX_START_SNAP_KM) {
-				throw new GenerationFailure("end_not_routable");
-			}
-		}
-
-		const snapped: CandidatePlan[] = [];
-		let cursor = end ? 2 : 1;
-		for (const plan of plans) {
-			const vias: Coordinate[] = [];
-			let viable = true;
-			for (let i = 0; i < plan.viaPoints.length; i++) {
-				const coord = snappedCoord(results[cursor + i], surfacePreference);
-				if (!coord || haversineDistance(plan.viaPoints[i], coord) > maxViaSnapKm) {
-					viable = false;
-					break;
-				}
-				vias.push(coord);
-			}
-			cursor += plan.viaPoints.length;
-			// viaAnchors indexes stay aligned: /locate snapping moves coordinates
-			// but never reorders or drops individual vias within a viable plan.
-			if (viable) snapped.push({ bearingDeg: plan.bearingDeg, viaPoints: vias, viaAnchors: plan.viaAnchors });
-		}
-		return snapped;
-	}
-
-	private async routeAndScore(
-		plans: CandidatePlan[],
-		start: Coordinate,
-		request: GenerateRequestDto,
-		costing: ValhallaCostingRequest,
-		anchors: AnchorContext,
-		countCall: <T>(promise: Promise<T>) => Promise<T>,
-		options: { refineDistance: boolean; end?: Coordinate } = { refineDistance: true },
-	): Promise<(ScoredCandidate & { shape: string })[]> {
-		const results: (ScoredCandidate & { shape: string })[] = [];
-		const queue = [...plans];
-		let shed: RoutingShedError | undefined;
-
-		const worker = async () => {
-			for (let plan = queue.shift(); plan; plan = queue.shift()) {
-				try {
-					const candidate = await this.buildCandidate(plan, start, request, costing, anchors, countCall, options);
-					if (candidate) results.push(candidate);
-				} catch (err) {
-					if (err instanceof RoutingShedError) shed = err;
-					// One failed candidate never sinks the generation; the fan has more.
-					this.logger.warn(`Candidate at bearing ${plan.bearingDeg} failed: ${(err as Error).message}`);
-				}
-			}
-		};
-
-		await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL_CANDIDATES, plans.length) }, () => worker()));
-		// Nothing routed and the engine shed calls: the caller gets the 503
-		// (routing is busy), not a no_candidates_routable that blames the area.
-		if (results.length === 0 && shed) throw shed;
-		return results;
-	}
-
-	// The surface wave (second-wave candidate tactic): when a strict surface
-	// preference is still poorly met after the fan, exploit what the fan
-	// learned. Harvest the matching surface runs from existing traces and route
-	// a candidate anchored on them (the only lever that genuinely drags the
-	// loop onto that network). Then iterate: each anchored loop crosses fresh
-	// surface the fan never saw, so re-harvesting from it yields richer anchors
-	// — a loop-until-no-improvement exploitation. If no anchors ever surface,
-	// fall back to probing the bearings adjacent to the best-fitting candidate.
-	private async surfaceWave(
-		scored: (ScoredCandidate & { shape: string })[],
-		fanPlans: CandidatePlan[],
-		start: Coordinate,
-		request: GenerateRequestDto,
-		costing: ValhallaCostingRequest,
-		anchors: AnchorContext,
-		countCall: <T>(promise: Promise<T>) => Promise<T>,
-	): Promise<(ScoredCandidate & { shape: string })[]> {
-		const pref = request.preferences.surfacePreference;
-		if (pref === "mixed" || scored.length === 0) return [];
-		const best = scored.reduce((a, b) => (b.score.surfaceFit > a.score.surfaceFit ? b : a));
-		if (best.score.surfaceFit >= SURFACE_WAVE_TRIGGER_FIT) return [];
-
-		const produced: (ScoredCandidate & { shape: string })[] = [];
-		const pool = [...scored];
-		let bestFit = best.score.surfaceFit;
-
-		for (let round = 0; round < MAX_WAVE_ROUNDS; round++) {
-			const surfaceAnchors = collectSurfaceAnchors(pool, pref, start, request.targetDistanceKm);
-			const plans = planSurfaceAnchoredCandidates(start, surfaceAnchors, request.targetDistanceKm).filter(
-				(plan) => !this.bearingAlreadySeen(plan.bearingDeg, request.excludeBearings),
-			);
-			// Anchor vias are midpoints of edges already traversed: on the network
-			// by construction (no snap pass), and re-planning for distance would
-			// rebuild the geometric ring (no refinement). Plans descend by via
-			// count; take the first that routes, since many `through` points often
-			// defeat the router.
-			let routed: (ScoredCandidate & { shape: string }) | null = null;
-			for (const plan of plans) {
-				// Wave plans stay a pure surface tactic (their vias are already on
-				// the network); anchors are not re-applied, but NetworkFit is still
-				// scored via the shared context so all candidates stay comparable.
-				let candidate: (ScoredCandidate & { shape: string }) | undefined;
-				try {
-					[candidate] = await this.routeAndScore([plan], start, request, costing, anchors, countCall, {
-						refineDistance: false,
-					});
-				} catch (err) {
-					// A shed wave still leaves the fan's candidates to return.
-					if (err instanceof RoutingShedError) return produced;
-					throw err;
-				}
-				// Forcing the loop through gravel can spur in and back out; a
-				// candidate with too much overlap reads as dead-ends, so skip it
-				// and let the cascade's fewer-via plans try a cleaner shape.
-				if (candidate && candidate.score.overlap <= WAVE_MAX_OVERLAP) {
-					routed = candidate;
-					break;
-				}
-			}
-			if (!routed) break;
-
-			produced.push(routed);
-			pool.push(routed);
-			// Stop once a round stops meaningfully improving surface fit.
-			if (routed.score.surfaceFit <= bestFit + WAVE_IMPROVEMENT_EPSILON) break;
-			bestFit = routed.score.surfaceFit;
-		}
-		if (produced.length > 0) return produced;
-
-		// No anchors ever surfaced: probe bearings adjacent to the best fit.
-		const usedBearings = [...fanPlans.map((p) => p.bearingDeg), ...(request.excludeBearings ?? [])];
-		const wavePlans = planSurfaceWave(start, best.plan.bearingDeg, request.targetDistanceKm, usedBearings);
-		if (wavePlans.length === 0) return [];
-
-		let snapped: CandidatePlan[];
-		try {
-			snapped = await countCall(this.snapPlans(start, wavePlans, request.targetDistanceKm, costing, pref));
-		} catch {
-			// The wave is opportunistic; the fan's candidates stand on their own.
-			return [];
-		}
-		if (snapped.length === 0) return [];
-		try {
-			return await this.routeAndScore(snapped, start, request, costing, anchors, countCall);
-		} catch (err) {
-			// A shed wave still leaves the fan's candidates to return.
-			if (err instanceof RoutingShedError) return [];
-			throw err;
-		}
-	}
-
-	/**
-	 * The isochrone fallback tactic: ask Valhalla which points are reachable
-	 * at ~target/2.6 road distance and plan two-via loops along that frontier.
-	 * Opportunistic like the wave — any failure just returns no candidates.
-	 */
-	private async isochroneFallback(
-		start: Coordinate,
-		request: GenerateRequestDto,
-		costing: ValhallaCostingRequest,
-		anchors: AnchorContext,
-		countCall: <T>(promise: Promise<T>) => Promise<T>,
-	): Promise<(ScoredCandidate & { shape: string })[]> {
-		try {
-			const frontier = await countCall(
-				this.engine.isochrone(
-					{ lat: start[1], lon: start[0] },
-					costing,
-					isochroneContourKm(request.targetDistanceKm),
-					"generation",
-				),
-			);
-
-			let plans = planIsochroneCandidates(start, frontier, request.heading, request.excludeBearings);
-			if (plans.length === 0) return [];
-			plans = plans.map((plan) => applyAnchors(plan, anchors, start));
-
-			const snapped = await countCall(
-				this.snapPlans(start, plans, request.targetDistanceKm, costing, request.preferences.surfacePreference),
-			);
-			if (snapped.length === 0) return [];
-			return await this.routeAndScore(snapped, start, request, costing, anchors, countCall);
-		} catch (err) {
-			if (err instanceof RoutingShedError) throw err;
-			this.logger.warn(`Isochrone fallback failed: ${(err as Error).message}`);
-			return [];
-		}
-	}
-
-	/** A regenerated anchored candidate would rebuild near the same bearing; skip it. */
-	private bearingAlreadySeen(bearingDeg: number, excludeBearings: number[] | undefined): boolean {
-		const delta = (a: number, b: number) => {
-			const d = Math.abs(a - b) % 360;
-			return d > 180 ? 360 - d : d;
-		};
-		return (excludeBearings ?? []).some((seen) => delta(bearingDeg, seen) < 10);
-	}
-
-	private async buildCandidate(
-		plan: CandidatePlan,
-		start: Coordinate,
-		request: GenerateRequestDto,
-		costing: ValhallaCostingRequest,
-		anchors: AnchorContext,
-		countCall: <T>(promise: Promise<T>) => Promise<T>,
-		options: { refineDistance: boolean; end?: Coordinate } = { refineDistance: true },
-	): Promise<(ScoredCandidate & { shape: string }) | null> {
-		let activePlan = plan;
-		let routed = await countCall(this.routeLoop(activePlan, start, costing, options.end));
-		if (!routed) return null;
-
-		// One-shot radius refinement when the routed distance misses badly.
-		// The refined ring is geometric again, so the anchors stage re-applies
-		// (must-pass vias were extras on top of the geometric ring; rebuild
-		// with the geometric count, then snap and re-inject).
-		const geometricViaCount = plan.viaPoints.length - anchors.required.length;
-		const refinedGeometric = options.refineDistance
-			? refinePlanForDistance(start, activePlan, request.targetDistanceKm, routed.distanceKm, geometricViaCount)
-			: null;
-		const refined = refinedGeometric ? applyAnchors(refinedGeometric, anchors, start) : null;
-		if (refined) {
-			const rerouted = await countCall(this.routeLoop(refined, start, costing, options.end));
-			if (
-				rerouted &&
-				Math.abs(rerouted.distanceKm - request.targetDistanceKm) <
-					Math.abs(routed.distanceKm - request.targetDistanceKm)
-			) {
-				routed = rerouted;
-				activePlan = refined;
-			}
-		}
-
-		// Spur repair: a via partway along a side road forces the loop to ride
-		// in and back out (visible only after routing as a pinch around the
-		// via). Move such vias to the pinch junction and route once more; the
-		// loop then passes through naturally. Score decides which version wins.
-		const repair = repairSpurVias(routed.geometry, activePlan.viaPoints, request.targetDistanceKm);
-		let scored = await this.scoreRouted(activePlan, routed, request, anchors, countCall, options.end);
-		// A must-pass via is the user's explicit choice; repair never moves it,
-		// even when it pinches. Pool-snapped vias may move but lose their ref.
-		const repairedVias = repair.viaPoints.map((point, i) =>
-			activePlan.viaAnchors?.[i]?.required ? activePlan.viaPoints[i] : point,
-		);
-		const movedVia = (i: number) =>
-			repairedVias[i][0] !== activePlan.viaPoints[i][0] || repairedVias[i][1] !== activePlan.viaPoints[i][1];
-		if (repair.movedCount > 0 && repairedVias.some((_, i) => movedVia(i))) {
-			const repairedPlan: CandidatePlan = {
-				bearingDeg: activePlan.bearingDeg,
-				viaPoints: repairedVias,
-				viaAnchors: activePlan.viaAnchors?.map((anchor, i) => (movedVia(i) ? undefined : anchor)),
-			};
-			const rerouted = await countCall(this.routeLoop(repairedPlan, start, costing, options.end));
-			if (rerouted) {
-				const repairedScored = await this.scoreRouted(repairedPlan, rerouted, request, anchors, countCall, options.end);
-				if (repairedScored.score.total > scored.score.total) scored = repairedScored;
-			}
-		}
-		return scored;
-	}
-
-	private async scoreRouted(
-		plan: CandidatePlan,
-		routed: RoutedLeg,
-		request: GenerateRequestDto,
-		anchors: AnchorContext,
-		countCall: <T>(promise: Promise<T>) => Promise<T>,
-		end?: Coordinate,
-	): Promise<ScoredCandidate & { shape: string }> {
-		const costing = valhallaCostingFromPreferences(request.activity, request.preferences);
-		const edges = await countCall(this.traceEdges(routed.shape, costing));
-
-		const metersByBucket: Record<SurfaceBucket, number> = { paved: 0, compacted: 0, unpaved: 0, path: 0 };
-		for (const edge of edges) {
-			metersByBucket[bucketFromValhallaSurface(edge.surface)] += edge.lengthKm * 1000;
-		}
-
-		const candidate: RoutedCandidate = {
-			plan,
-			geometry: routed.geometry,
-			distanceKm: routed.distanceKm,
-			durationSeconds: routed.durationSeconds,
-			edges,
-		};
-		const networkFit =
-			anchors.networkFitMode === "bike-edges"
-				? bikeNetworkFraction(edges)
-				: anchors.networkFitMode === "anchored-vias"
-					? anchoredViaFraction(plan)
-					: undefined;
-		const score = scoreCandidate(
-			candidate,
-			request.targetDistanceKm,
-			request.preferences.surfacePreference,
-			metersByBucket,
-			{
-				networkFit,
-				// A corridor route is never compact; staying corridor-shaped is
-				// its equivalent virtue (same weight slot).
-				...(end
-					? {
-							corridorSanity: corridorSanity(
-								routed.geometry,
-								[request.start.lon, request.start.lat],
-								end,
-								request.targetDistanceKm,
-							),
-						}
-					: {}),
-			},
-		);
-
-		return {
-			...candidate,
-			score,
-			metersByBucket,
-			lowQuality: isLowQuality(score.overlap),
-			shape: routed.shape,
-		};
-	}
-
-	private async routeLoop(
-		plan: CandidatePlan,
-		start: Coordinate,
-		costing: ValhallaCostingRequest,
-		end: Coordinate = start,
-	): Promise<RoutedLeg | null> {
-		let legs: EngineLeg[];
-		try {
-			({ legs } = await this.engine.route(
-				[
-					{ lat: start[1], lon: start[0], type: "break" },
-					// `through` forbids U-turns at via points: the router must pass
-					// through and keep going, which is what makes the loop a loop
-					// (and keeps an a-to-b detour from collapsing back early).
-					...plan.viaPoints.map(([lon, lat]) => ({ lat, lon, type: "through" as const })),
-					{ lat: end[1], lon: end[0], type: "break" },
-				],
-				costing,
-				"generation",
-			));
-		} catch (err) {
-			if (err instanceof RoutingNoPathError) return null;
-			throw err;
-		}
-
-		let distanceKm = 0;
-		let durationSeconds = 0;
-		const geometry: Coordinate[] = [];
-		for (const leg of legs) {
-			distanceKm += leg.lengthKm;
-			durationSeconds += leg.timeS;
-			if (typeof leg.shape !== "string") continue;
-			const coords = decodePolyline6(leg.shape);
-			if (geometry.length === 0) geometry.push(...coords);
-			else geometry.push(...coords.slice(1));
-		}
-		if (geometry.length < 4) return null;
-
-		const shape = legs.length === 1 && typeof legs[0].shape === "string" ? legs[0].shape : encodePolyline6(geometry);
-		return { geometry, shape, distanceKm, durationSeconds };
-	}
-
-	private async traceEdges(shape: string, costing: ValhallaCostingRequest): Promise<CandidateEdge[]> {
-		// The shape comes verbatim from Valhalla's own route response, but
-		// edge_walk still rejects it when costing nuances differ; walk_or_snap
-		// tries the exact walk first and falls back to map matching.
-		const trace = await this.engine.traceEdges(
-			{
-				shape: { polyline: shape },
-				costing,
-				match: "walk-or-snap",
-				attributes: ["wayId", "surface", "length", "headings", "shapeIndices", "bicycleNetwork", "roadClass"],
-			},
-			"generation",
-		);
-
-		// Edge midpoints (via the matched shape) feed surface-anchored planning.
-		const matchedShape = typeof trace.shape === "string" ? decodePolyline6(trace.shape) : [];
-		const midpointOf = (edge: TracedEdge): Coordinate | undefined => {
-			const begin = edge.beginShapeIndex;
-			const end = edge.endShapeIndex;
-			if (typeof begin !== "number" || typeof end !== "number" || begin > end) return undefined;
-			return matchedShape[Math.floor((begin + end) / 2)];
-		};
-
-		return trace.edges.map((edge) => ({
-			wayId: edge.wayId,
-			lengthKm: edge.lengthKm ?? 0,
-			surface: edge.surface,
-			beginHeadingDeg: edge.beginHeadingDeg,
-			endHeadingDeg: edge.endHeadingDeg,
-			midpoint: midpointOf(edge),
-			onBikeNetwork: edge.onBikeNetwork === true,
-			roadClass: edge.roadClass,
-		}));
-	}
-
-	private toDto(candidate: ScoredCandidate & { shape: string }): GenerationCandidateDto {
+	private toDto(candidate: TracedCandidate): GenerationCandidateDto {
 		return {
 			bearingDeg: candidate.plan.bearingDeg,
 			// Vias project onto the routed loop so waypoint markers sit exactly

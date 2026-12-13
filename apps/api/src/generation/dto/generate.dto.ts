@@ -1,7 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
+	type GenerateResponseWire,
 	GENERATION_FAILURE_CODES,
+	type GenerationCandidateWire,
 	type GenerationFailureCode,
+	type GenerationFailureWire,
+	type GenerationViaPointWire,
 	type Heading,
 	HEADINGS,
 	ROUTE_ACTIVITIES,
@@ -145,7 +149,7 @@ export class GenerateRequestDto {
 	preferNodeNetworks?: boolean;
 }
 
-export class GenerationViaPointDto extends RouteLocationDto {
+export class GenerationViaPointDto extends RouteLocationDto implements GenerationViaPointWire {
 	@ApiPropertyOptional({ description: "NodeNetwork Node number when this via sits on a Node.", example: "45" })
 	ref?: string;
 
@@ -153,7 +157,7 @@ export class GenerationViaPointDto extends RouteLocationDto {
 	name?: string;
 }
 
-export class GenerationCandidateDto {
+export class GenerationCandidateDto implements GenerationCandidateWire {
 	@ApiProperty({ description: "Fan bearing that produced this candidate, in degrees." })
 	bearingDeg!: number;
 
@@ -195,7 +199,7 @@ export class GenerationCandidateDto {
 	surfaceMetersByBucket!: Record<(typeof SURFACE_BUCKETS)[number], number>;
 }
 
-export class GenerationFailureDto {
+export class GenerationFailureDto implements GenerationFailureWire {
 	@ApiProperty({ enum: GENERATION_FAILURE_CODES })
 	code!: GenerationFailureCode;
 
@@ -205,7 +209,7 @@ export class GenerationFailureDto {
 	bestOverlapPct?: number;
 }
 
-export class GenerateResponseDto {
+export class GenerateResponseDto implements GenerateResponseWire {
 	@ApiProperty({
 		description: "Up to 3 diverse GenerationCandidates, best score first. Empty when generation failed.",
 		type: [GenerationCandidateDto],

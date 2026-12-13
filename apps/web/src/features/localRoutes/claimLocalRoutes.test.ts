@@ -6,8 +6,8 @@ import type { Waypoint } from "@routess/core";
 const trackEventMock = vi.fn();
 vi.mock("@/lib/analytics/track", () => ({ trackEvent: trackEventMock }));
 
+import { useRoutingStore } from "@/features/routing/routingStore";
 import type { ApiRoute, CreateRouteRequest } from "@/lib/api";
-import { useRoutingStore } from "@/stores/routingStore";
 
 import { claimLocalRoutes } from "./claimLocalRoutes";
 import { createMemoryBackend, type LocalRoute, type LocalRouteBackend } from "./localRouteDb";

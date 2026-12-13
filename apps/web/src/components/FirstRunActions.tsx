@@ -33,6 +33,7 @@ function ActionButton({
 				justifyContent: "center",
 				gap: 8,
 				width: "100%",
+				minWidth: 0,
 				// Matches MobilePlanActionBar; comfortably over the 44px tap target
 				// floor that the rest of the map chrome misses.
 				height: 46,
@@ -59,11 +60,18 @@ export function FirstRunActions() {
 	// this visit, but a reload should offer the full choice again.
 	const [drawing, setDrawing] = useState(false);
 
-	const choose = (choice: "generate" | "draw") => {
+	const choose = (choice: "generate" | "import" | "draw") => {
 		trackEvent({ name: "first_run_action_chosen", properties: { choice } });
 		if (choice === "generate") {
 			dismiss(true);
 			openModal("loop");
+			return;
+		}
+		if (choice === "import") {
+			// Not dismissed: a cancelled import leaves the map empty, so the
+			// choices should still be there. A successful one adds waypoints,
+			// which hides this card anyway.
+			openModal("import");
 			return;
 		}
 		setDrawing(true);
@@ -85,7 +93,12 @@ export function FirstRunActions() {
 				icon={<I.refresh size={16} />}
 				label={t("plan.loopHeroTitle")}
 			/>
-			<ActionButton onClick={() => choose("draw")} icon={<I.pencil size={16} />} label={t("firstRun.drawItMyself")} />
+			{/* Side by side so the import path (routess#377) costs no extra
+			    height over the map. */}
+			<div style={{ display: "flex", gap: 8 }}>
+				<ActionButton onClick={() => choose("import")} icon={<I.upload size={16} />} label={t("plan.importGpx")} />
+				<ActionButton onClick={() => choose("draw")} icon={<I.pencil size={16} />} label={t("firstRun.drawItMyself")} />
+			</div>
 		</div>
 	);
 }

@@ -5,6 +5,7 @@ import type React from "react";
 import { createContext, useCallback, useContext, useEffect, useRef } from "react";
 
 import { updateLineToRouteLayer, updateUserLocationLayer } from "@/features/routing/managers/MapLayerManager";
+import { useIsMapLocked, useRoutePath } from "@/features/routing/routingStore";
 import { useDeviceHeading } from "@/hooks/useDeviceHeading";
 import { useEnhancedLocation } from "@/hooks/useEnhancedLocation";
 import { useSmoothedHeading } from "@/hooks/useSmoothedHeading";
@@ -12,7 +13,6 @@ import { useViewport } from "@/hooks/useViewport";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { Logger } from "@/lib/logger";
 import { useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
-import { useIsMapLocked, useRoutePath } from "@/stores/routingStore";
 
 // Show the off-track guide line only once the user is meaningfully off the
 // route, so it stays hidden while they're essentially on it.

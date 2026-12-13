@@ -14,6 +14,7 @@ import { SunPositionIndicator } from "@/components/map/SunPositionIndicator";
 import { WaypointDragTrash } from "@/components/map/WaypointDragTrash";
 import { useUserLocation } from "@/components/providers/UserLocationProvider";
 import { NodeNetworkAttribution, NodesOverlay } from "@/features/overlays/NodesOverlay";
+import { useRoutingStore } from "@/features/routing/routingStore";
 import { useServiceWorker } from "@/hooks/useServiceWorker";
 import { useErrorHandler } from "@/lib/errors";
 import { type SupportedLanguage, useT } from "@/lib/i18n";
@@ -21,7 +22,6 @@ import { Logger } from "@/lib/logger";
 import { getTimezoneFallbackLocation } from "@/lib/timezoneLocation";
 import { useMapViewStore } from "@/stores/mapViewStore";
 import { useRedesignSettingsStore } from "@/stores/redesignSettingsStore";
-import { useRoutingStore } from "@/stores/routingStore";
 
 // Map configuration constants
 const MAP_PITCH = 30; // Default pitch angle for the map

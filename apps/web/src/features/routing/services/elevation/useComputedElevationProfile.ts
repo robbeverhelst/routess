@@ -1,6 +1,7 @@
-import type { Coordinate, ElevationProfilePoint } from "@routess/core";
+import type { Coordinate } from "@routess/core";
 import { useEffect, useState } from "react";
 
+import type { ElevationProfilePoint } from "@/features/routing/draft/createRoutingStore";
 import { Logger } from "@/lib/logger";
 import { getRuntimeConfig } from "@/lib/runtime-config";
 

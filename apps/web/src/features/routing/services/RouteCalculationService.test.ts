@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 
 import type { Coordinate } from "@routess/core";
-import { emptyHistory, type Waypoint } from "@routess/core";
+import { type Waypoint } from "@routess/core";
 import type { Map as MapboxMap } from "mapbox-gl";
+
+import { emptyHistory } from "@/features/routing/draft/history";
 
 const sampleAndComputeMock = vi.fn();
 const computeRouteMock = vi.fn();
@@ -17,7 +19,7 @@ vi.mock("./valhallaClient", () => ({
 	computeRoute: computeRouteMock,
 }));
 
-import { useRoutingStore } from "@/stores/routingStore";
+import { useRoutingStore } from "@/features/routing/routingStore";
 
 import { capturePreEditState, getRoute, patchRoute } from "./RouteCalculationService";
 

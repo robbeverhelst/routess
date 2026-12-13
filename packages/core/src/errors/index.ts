@@ -75,4 +75,5 @@ export const severityForCode = (code: DomainErrorCode): DomainErrorSeverity => {
 	}
 };
 
+export * from "./features";
 export * from "./pro-gates";

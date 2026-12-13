@@ -14,8 +14,8 @@ import {
 	WAYPOINTS_LAYER_ID,
 } from "@/features/routing/managers/MapLayerManager";
 import type { RouteDraftEditor } from "@/features/routing/RouteDraftEditor";
+import { useRoutingStore } from "@/features/routing/routingStore";
 import { Logger } from "@/lib/logger";
-import { useRoutingStore } from "@/stores/routingStore";
 import { useUiStore } from "@/stores/uiStore";
 import { useWaypointDragStore } from "@/stores/waypointDragStore";
 import { useWaypointHoverStore } from "@/stores/waypointHoverStore";

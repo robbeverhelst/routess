@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "bun:test";
 
-import { emptyHistory, type Waypoint } from "@routess/core";
+import { type Waypoint } from "@routess/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Map as MapboxMap } from "mapbox-gl";
@@ -8,6 +8,7 @@ import type { Map as MapboxMap } from "mapbox-gl";
 import { TooltipProvider } from "@/components/Tooltip";
 import { createMemoryBackend, type LocalRoute, type LocalRouteBackend } from "@/features/localRoutes/localRouteDb";
 import { setLocalRouteBackend, useLocalRoutesStore } from "@/features/localRoutes/localRoutesStore";
+import { emptyHistory } from "@/features/routing/draft/history";
 import { queryKeys } from "@/lib/query-client";
 
 const fetchMock = vi.fn();
@@ -21,7 +22,7 @@ vi.mock("@/features/routing/services/elevation", () => ({
 }));
 
 import { createRouteDraftEditor } from "@/features/routing/RouteDraftEditor";
-import { useRoutingStore } from "@/stores/routingStore";
+import { useRoutingStore } from "@/features/routing/routingStore";
 
 import { SaveModal } from "../SaveModal";
 

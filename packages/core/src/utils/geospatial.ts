@@ -10,7 +10,12 @@ export const EARTH_RADIUS_KM = 6371;
 /**
  * Converts degrees to radians
  */
-const toRadians = (degrees: number): number => (degrees * Math.PI) / 180;
+export const toRadians = (degrees: number): number => (degrees * Math.PI) / 180;
+
+/**
+ * Converts radians to degrees
+ */
+export const toDegrees = (radians: number): number => (radians * 180) / Math.PI;
 
 /**
  * Calculates the great-circle distance between two coordinates using the Haversine formula.

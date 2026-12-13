@@ -541,7 +541,7 @@ describe("ExternalRoutesService reads", () => {
 
 		const [call] = calls.findAndCount;
 		expect(call.where.activity).toBe("cycle");
-		expect(call.options).toMatchObject({ populate: ["source"], orderBy: { updatedAt: "DESC" }, limit: 25 });
+		expect(call.options).toMatchObject({ populate: ["source"], orderBy: { updatedAt: "DESC", id: "DESC" }, limit: 25 });
 		expect(call.options.fields).not.toContain("geometry");
 		expect(call.options.fields).toContain("source.license");
 		expect(result.total).toBe(2);

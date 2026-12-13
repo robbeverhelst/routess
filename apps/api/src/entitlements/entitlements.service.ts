@@ -5,8 +5,8 @@ import { FREE_SAVED_ROUTE_LIMIT, type ProGatedFeature } from "@routess/core";
 import type { AppConfig, GenerationQuotaTier } from "../config/app-config";
 import { APP_CONFIG } from "../config/config.module";
 import { Entitlement, type EntitlementSource } from "../entities/entitlement.entity";
-import { Route } from "../entities/route.entity";
 import type { UserPlan } from "../entities/user.entity";
+import { RouteLibraryService } from "../route-library/route-library.service";
 import { type Feature, FEATURES, type PlanFeatureMatrix } from "./features";
 import { extendExpiry, type GrantLength } from "./grant-length";
 import { type PlanStatus, PRO_GRANTS_SQL, type ProGrantsRow, resolvePlanStatus } from "./plan-status";
@@ -27,6 +27,7 @@ export class EntitlementsService {
 		private readonly em: EntityManager,
 		@Inject(APP_CONFIG) private readonly config: AppConfig,
 		@Inject(PLAN_FEATURE_MATRIX) private readonly planFeatures: PlanFeatureMatrix,
+		private readonly routeLibrary: RouteLibraryService,
 	) {}
 
 	async can(user: EntitlementSubject, feature: Feature, now = new Date()): Promise<boolean> {
@@ -74,7 +75,7 @@ export class EntitlementsService {
 		user: NonNullable<EntitlementSubject>,
 		unlimited: boolean,
 	): Promise<{ count: number; limit: number | null }> {
-		const count = await this.em.count(Route, { user: user.id });
+		const count = await this.routeLibrary.count(user.id);
 		return { count, limit: unlimited ? null : FREE_SAVED_ROUTE_LIMIT };
 	}
 
@@ -89,7 +90,7 @@ export class EntitlementsService {
 		if (await this.can(user, "unlimited_saved_routes")) return save(this.em);
 		return this.em.transactional(async (em) => {
 			await em.execute(`select "id" from "user" where "id" = ? for update`, [user.id]);
-			const count = await em.count(Route, { user: user.id });
+			const count = await this.routeLibrary.count(user.id, em);
 			if (count >= FREE_SAVED_ROUTE_LIMIT) throw new SavedRouteLimitException(FREE_SAVED_ROUTE_LIMIT);
 			return save(em);
 		});

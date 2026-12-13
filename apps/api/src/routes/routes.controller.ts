@@ -199,7 +199,7 @@ export class RoutesController {
 	@Get(":ref")
 	findOne(@Param("ref") ref: string, @OptionalCurrentUser() user: AuthenticatedUser | null): Promise<RouteResponseDto> {
 		if (isShareToken(ref)) {
-			return this.routesService.findOneByShareToken(ref);
+			return this.routesService.findOneByShareToken(ref, user?.id ?? null);
 		}
 		return this.routesService.findOne(parseRouteId(ref), user?.id ?? null);
 	}

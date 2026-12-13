@@ -1,4 +1,6 @@
-type Coordinate = [number, number];
+import type { Coordinate } from "../types";
+import { downsampleCoordinates } from "./geospatial";
+import { encodePolyline5 } from "./polyline";
 
 // Overlay colors for Mapbox Static previews (hex without '#', per the Static
 // Images API path syntax). Exported so screenshot pipelines stay in sync.
@@ -13,40 +15,6 @@ const START_COLOR = STATIC_PREVIEW_COLORS.start;
 const END_COLOR = STATIC_PREVIEW_COLORS.end;
 
 export type StaticPreviewMapStyle = "streets" | "outdoors" | "satellite";
-
-function decimatePoints(points: Coordinate[], maxPoints: number): Coordinate[] {
-	if (points.length <= maxPoints) return points;
-	const step = (points.length - 1) / (maxPoints - 1);
-	const out: Coordinate[] = [];
-	for (let i = 0; i < maxPoints; i++) {
-		const idx = Math.round(i * step);
-		out.push(points[idx]);
-	}
-	return out;
-}
-
-function encodePolyline(points: Coordinate[]): string {
-	let lastLat = 0;
-	let lastLng = 0;
-	let result = "";
-	const encodeValue = (value: number) => {
-		let v = value < 0 ? ~(value << 1) : value << 1;
-		while (v >= 0x20) {
-			result += String.fromCharCode((0x20 | (v & 0x1f)) + 63);
-			v >>= 5;
-		}
-		result += String.fromCharCode(v + 63);
-	};
-	for (const [lng, lat] of points) {
-		const latE5 = Math.round(lat * 1e5);
-		const lngE5 = Math.round(lng * 1e5);
-		encodeValue(latE5 - lastLat);
-		encodeValue(lngE5 - lastLng);
-		lastLat = latE5;
-		lastLng = lngE5;
-	}
-	return result;
-}
 
 function getStaticStyleId(mapStyle: StaticPreviewMapStyle): string {
 	switch (mapStyle) {
@@ -85,11 +53,11 @@ export function buildMapboxStaticPreviewUrl(points: Coordinate[], options: Stati
 	} = options;
 	if (!token || points.length === 0) return null;
 
-	const sampled = decimatePoints(points, maxPoints);
+	const sampled = downsampleCoordinates(points, maxPoints);
 	const overlays: string[] = [];
 
 	if (sampled.length >= 2) {
-		const encoded = encodeURIComponent(encodePolyline(sampled));
+		const encoded = encodeURIComponent(encodePolyline5(sampled));
 		overlays.push(`path-${strokeWidth}+${ROUTE_COLOR}-1(${encoded})`);
 	}
 

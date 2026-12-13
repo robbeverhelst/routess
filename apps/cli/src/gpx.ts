@@ -1,18 +1,9 @@
-import type { Coordinate, Waypoint, WaypointType } from "@routess/core";
+import { type Coordinate, unescapeXml, type Waypoint, type WaypointType } from "@routess/core";
 
 export interface ParsedGpx {
 	name?: string;
 	waypoints: Waypoint[];
 	trackPoints: Coordinate[];
-}
-
-function unescapeXml(value: string): string {
-	return value
-		.replace(/&lt;/g, "<")
-		.replace(/&gt;/g, ">")
-		.replace(/&quot;/g, '"')
-		.replace(/&apos;/g, "'")
-		.replace(/&amp;/g, "&");
 }
 
 function attrCoord(attrs: string): Coordinate | null {

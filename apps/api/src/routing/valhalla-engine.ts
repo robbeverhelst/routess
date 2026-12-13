@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { type Coordinate, decodePolyline6 } from "@routess/core";
+import { bucketFromValhallaSurface, type Coordinate, decodePolyline6, type TrafficClass } from "@routess/core";
 
 import { CacheService } from "../cache/cache.service";
 import {
@@ -12,10 +12,12 @@ import {
 	type EngineLocation,
 	type EngineRoute,
 	type LatLon,
+	type LocatedEdge,
 	type LocatedPoint,
 	type LocatePoint,
 	RoutingEngine,
 	RoutingNoPathError,
+	type TracedEdge,
 	type TracedRoute,
 } from "./routing-engine";
 import { ValhallaHttp } from "./valhalla-http";
@@ -38,7 +40,7 @@ const VALHALLA_EDGE_ATTRIBUTES: Record<EdgeAttribute, string[]> = {
 	headings: ["edge.begin_heading", "edge.end_heading"],
 	shapeIndices: ["edge.begin_shape_index", "edge.end_shape_index"],
 	bicycleNetwork: ["edge.bicycle_network"],
-	roadClass: ["edge.road_class"],
+	traffic: ["edge.road_class"],
 };
 const EDGE_ATTRIBUTE_ORDER = Object.keys(VALHALLA_EDGE_ATTRIBUTES) as EdgeAttribute[];
 
@@ -79,6 +81,19 @@ interface ValhallaTraceEdge {
 	road_class?: string;
 }
 
+// What the trace cache holds: the response in the adapter's names, with the
+// provider's raw labels. Classification runs after the cache, so entries
+// written before it stay readable under the same key version.
+interface CachedTraceEdge extends Omit<TracedEdge, "surface" | "osmSurface" | "traffic"> {
+	surface?: string;
+	roadClass?: string;
+}
+
+interface CachedEdgeTrace {
+	edges: CachedTraceEdge[];
+	shape?: string;
+}
+
 interface ValhallaTraceAttributesResponse {
 	shape?: string;
 	edges?: ValhallaTraceEdge[];
@@ -97,6 +112,49 @@ interface ValhallaIsochroneResponse {
 	features?: {
 		geometry?: { coordinates?: unknown[][] };
 	}[];
+}
+
+// Valhalla edge uses a generation via must not snap onto when anything better
+// is in range: each is a guaranteed detour in and back out.
+const VALHALLA_SERVICE_USES: ReadonlySet<string> = new Set([
+	"driveway",
+	"parking_aisle",
+	"parking",
+	"alley",
+	"emergency_access",
+	"drive_through",
+]);
+
+// Valhalla's locate labels end here: a located edge carries whether it is a
+// service way and its SurfaceBucket (unset when Valhalla reported none, so
+// the snap stage never nudges onto an edge of unknown surface).
+function classifyLocatedEdge(
+	classification: { use?: string; surface?: string } | undefined,
+): Pick<LocatedEdge, "serviceWay" | "surface"> {
+	const surface = classification?.surface;
+	const serviceWay = VALHALLA_SERVICE_USES.has(classification?.use ?? "");
+	return surface === undefined ? { serviceWay } : { serviceWay, surface: bucketFromValhallaSurface(surface) };
+}
+
+// Valhalla road classes that carry enough motor traffic to count against
+// Quietness. Every other class (tertiary, residential, service, …) is quiet.
+const VALHALLA_ROAD_CLASS_TRAFFIC: Record<string, TrafficClass> = {
+	motorway: "busy",
+	trunk: "busy",
+	primary: "busy",
+	secondary: "moderate",
+};
+
+// Valhalla's edge labels end here: a traced edge leaves the adapter with its
+// SurfaceBucket (an edge the provider gave no surface classifies as unpaved,
+// core's cautious default) and its TrafficClass. The raw surface label rides
+// along only for the trace-attributes proxy.
+function classifyTraceEdge(edge: CachedTraceEdge, requested: ReadonlySet<EdgeAttribute>): TracedEdge {
+	const { surface, roadClass, ...rest } = edge;
+	const traffic = roadClass === undefined ? undefined : (VALHALLA_ROAD_CLASS_TRAFFIC[roadClass] ?? "quiet");
+	const classified: TracedEdge = traffic === undefined ? rest : { ...rest, traffic };
+	if (!requested.has("surface") && surface === undefined) return classified;
+	return { ...classified, surface: bucketFromValhallaSurface(surface), osmSurface: surface };
 }
 
 @Injectable()
@@ -132,8 +190,7 @@ export class ValhallaEngine extends RoutingEngine {
 								coordinate: [e.correlated_lon, e.correlated_lat] as Coordinate,
 								distanceM: e.distance,
 								reach: Math.min(e.outbound_reach ?? 0, e.inbound_reach ?? 0),
-								use: e.edge?.classification?.use,
-								surface: e.edge?.classification?.surface,
+								...classifyLocatedEdge(e.edge?.classification),
 							},
 						]
 					: [],
@@ -147,7 +204,9 @@ export class ValhallaEngine extends RoutingEngine {
 		feature: EngineFeature = "routing",
 	): Promise<EngineRoute> {
 		const body = {
-			locations: locations.map(({ lat, lon, type }) => (type ? { lat, lon, type } : { lat, lon })),
+			locations: locations.map(({ lat, lon, passThrough }) =>
+				passThrough === undefined ? { lat, lon } : { lat, lon, type: passThrough ? "through" : "break" },
+			),
 			costing: costing.costing,
 			costing_options: costing.costing_options,
 			directions_options: { units: "kilometers" },
@@ -177,9 +236,12 @@ export class ValhallaEngine extends RoutingEngine {
 
 	async traceEdges(request: EdgeTraceRequest, feature: EngineFeature = "routing"): Promise<EdgeTrace> {
 		const requested = new Set(request.attributes);
+		// Recorded points are map-matched; a shape Valhalla produced is walked
+		// exactly first and map-matched only where the walk fails.
 		const body = {
-			...("points" in request.shape ? { shape: request.shape.points } : { encoded_polyline: request.shape.polyline }),
-			shape_match: request.match === "snap" ? "map_snap" : "walk_or_snap",
+			...("points" in request.shape
+				? { shape: request.shape.points, shape_match: "map_snap" }
+				: { encoded_polyline: request.shape.polyline, shape_match: "walk_or_snap" }),
 			costing: request.costing.costing,
 			costing_options: request.costing.costing_options,
 			filters: {
@@ -191,28 +253,34 @@ export class ValhallaEngine extends RoutingEngine {
 			},
 		};
 		const cacheKey = this.cache.hashKey({ v: CACHE_KEY_VERSION, body });
-		return this.cache.getOrSet("valhalla-trace", cacheKey, TRACE_CACHE_TTL_S, async () => {
-			const data = await this.http.post<ValhallaTraceAttributesResponse>("/trace_attributes", body, feature);
-			return {
-				edges: (data.edges ?? []).map((edge) => ({
-					wayId: edge.way_id,
-					surface: edge.surface,
-					lengthKm: edge.length,
-					beginHeadingDeg: edge.begin_heading,
-					endHeadingDeg: edge.end_heading,
-					beginShapeIndex: edge.begin_shape_index,
-					endShapeIndex: edge.end_shape_index,
-					onBikeNetwork:
-						edge.bicycle_network === undefined
-							? undefined
-							: typeof edge.bicycle_network === "number"
-								? edge.bicycle_network > 0
-								: edge.bicycle_network === true,
-					roadClass: edge.road_class,
-				})),
-				shape: data.shape,
-			};
-		});
+		const trace = await this.cache.getOrSet<CachedEdgeTrace>(
+			"valhalla-trace",
+			cacheKey,
+			TRACE_CACHE_TTL_S,
+			async () => {
+				const data = await this.http.post<ValhallaTraceAttributesResponse>("/trace_attributes", body, feature);
+				return {
+					edges: (data.edges ?? []).map((edge) => ({
+						wayId: edge.way_id,
+						surface: edge.surface,
+						lengthKm: edge.length,
+						beginHeadingDeg: edge.begin_heading,
+						endHeadingDeg: edge.end_heading,
+						beginShapeIndex: edge.begin_shape_index,
+						endShapeIndex: edge.end_shape_index,
+						onBikeNetwork:
+							edge.bicycle_network === undefined
+								? undefined
+								: typeof edge.bicycle_network === "number"
+									? edge.bicycle_network > 0
+									: edge.bicycle_network === true,
+						roadClass: edge.road_class,
+					})),
+					shape: data.shape,
+				};
+			},
+		);
+		return { edges: trace.edges.map((edge) => classifyTraceEdge(edge, requested)), shape: trace.shape };
 	}
 
 	async traceRoute(

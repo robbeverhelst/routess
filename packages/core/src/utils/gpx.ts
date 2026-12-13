@@ -1,17 +1,10 @@
 import type { Waypoint } from "../types";
+import { escapeXml } from "./xml";
 
 const ROUTESS_GPX_NS = "https://routess.app/gpx/1";
 
-function escapeXml(value: string): string {
-	return value
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/"/g, "&quot;")
-		.replace(/'/g, "&apos;");
-}
-
-// The one GPX builder, shared by web export and the API download endpoints.
+// The one GPX builder, shared by web export, the API download endpoints and
+// the account data export.
 // Embeds the Waypoint Type in a routess-namespaced extension so round-trips
 // preserve routed/direct semantics; foreign tools ignore unknown extensions.
 // `attribution`/`sourceUrl` carry the SeedSource license obligation on
@@ -23,6 +16,9 @@ export function buildRouteGpx(args: {
 	geometry?: [number, number][];
 	attribution?: string;
 	sourceUrl?: string;
+	// The metadata <time>; now when omitted. The data export passes the
+	// Route's creation time.
+	time?: Date;
 }): string {
 	const name = args.name?.trim() || "Exported Route";
 	const parts: string[] = [];
@@ -38,7 +34,7 @@ export function buildRouteGpx(args: {
 		if (args.sourceUrl) parts.push(`      <license>${escapeXml(args.sourceUrl)}</license>`);
 		parts.push("    </copyright>");
 	}
-	parts.push(`    <time>${new Date().toISOString()}</time>`);
+	parts.push(`    <time>${(args.time ?? new Date()).toISOString()}</time>`);
 	parts.push("  </metadata>");
 
 	if (args.waypoints.length > 0) {

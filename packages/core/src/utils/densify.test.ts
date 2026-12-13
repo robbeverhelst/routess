@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { destinationPoint } from "../generation/fan";
 import type { Coordinate, Waypoint } from "../types";
 import { haversineDistance } from "./geospatial";
-import { DENSIFY_MAX_TOTAL_WAYPOINTS, densifyWaypointsAlongPath } from "./routeGeneration";
+import { DENSIFY_MAX_TOTAL_WAYPOINTS, densifyWaypointsAlongPath } from "./waypointSelection";
 
 const GHENT: Coordinate = [3.7174, 51.0543];
 

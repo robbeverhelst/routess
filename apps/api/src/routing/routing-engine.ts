@@ -1,5 +1,5 @@
 import { HttpException, HttpStatus } from "@nestjs/common";
-import type { Coordinate, ValhallaCostingRequest } from "@routess/core";
+import type { Coordinate, SurfaceBucket, TrafficClass, ValhallaCostingRequest } from "@routess/core";
 
 // The one seam between Routess and its routing engine. Callers speak in
 // points, costings and domain-shaped results; the adapter behind it owns the
@@ -28,14 +28,16 @@ export interface LocatePoint extends LatLon {
 	radiusM?: number;
 }
 
-/** One candidate edge a point can snap onto. */
+/** One candidate edge a point can snap onto, classified by the adapter. */
 export interface LocatedEdge {
 	coordinate: Coordinate;
 	distanceM?: number;
 	/** Connected network through the edge (min of inbound and outbound). */
 	reach: number;
-	use?: string;
-	surface?: string;
+	/** A driveway, parking aisle, alley or similar service way. */
+	serviceWay: boolean;
+	/** Unset when the engine reported no surface for the edge. */
+	surface?: SurfaceBucket;
 }
 
 export interface LocatedPoint {
@@ -43,8 +45,11 @@ export interface LocatedPoint {
 }
 
 export interface EngineLocation extends LatLon {
-	/** `through` forbids a U-turn at the location; `break` is the default. */
-	type?: "break" | "through";
+	/**
+	 * true: the route passes through and keeps going (no U-turn here, no leg
+	 * break). false: an explicit stop. Unset: the engine's default, a stop.
+	 */
+	passThrough?: boolean;
 }
 
 export interface EngineLeg {
@@ -63,28 +68,36 @@ export interface EngineRoute {
 	locations: SnappedLocation[];
 }
 
-export type EdgeAttribute =
-	"wayId" | "surface" | "length" | "headings" | "shapeIndices" | "bicycleNetwork" | "roadClass";
+export type EdgeAttribute = "wayId" | "surface" | "length" | "headings" | "shapeIndices" | "bicycleNetwork" | "traffic";
 
 export interface EdgeTraceRequest {
-	/** Recorded points, or a polyline6 shape the engine produced itself. */
+	/**
+	 * Recorded points, which the engine map-matches; or a polyline6 shape the
+	 * engine produced itself, which it walks edge by edge first and map-matches
+	 * only where the walk fails.
+	 */
 	shape: { points: LatLon[] } | { polyline: string };
 	costing: EngineCosting;
-	/** `snap` map-matches; `walk-or-snap` walks exact edges first. */
-	match: "snap" | "walk-or-snap";
 	attributes: readonly EdgeAttribute[];
 }
 
 export interface TracedEdge {
 	wayId?: number;
-	surface?: string;
+	/** The edge's surface, classified by the adapter; set when `surface` was requested. */
+	surface?: SurfaceBucket;
+	/**
+	 * The provider's own surface label, for the trace-attributes proxy's wire
+	 * only (ADR 0021). Domain code reads `surface`.
+	 */
+	osmSurface?: string;
 	lengthKm?: number;
 	beginHeadingDeg?: number;
 	endHeadingDeg?: number;
 	beginShapeIndex?: number;
 	endShapeIndex?: number;
 	onBikeNetwork?: boolean;
-	roadClass?: string;
+	/** Motor traffic on the edge's road, classified by the adapter; set when `traffic` was requested and known. */
+	traffic?: TrafficClass;
 }
 
 export interface EdgeTrace {

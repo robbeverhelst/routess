@@ -20,7 +20,7 @@ const HERO_HEIGHT = 480;
 // derived from the sequential id. Only the owner can open a private Route
 // here; its URL keeps the token form it always had.
 function routeRef(route: ApiRoute): number | string {
-	return publicRouteLink(route)?.ref ?? route.shareToken;
+	return publicRouteLink(route)?.ref ?? route.shareToken ?? route.id;
 }
 
 function canonicalSlugId(route: ApiRoute): string {

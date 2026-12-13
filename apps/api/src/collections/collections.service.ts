@@ -9,6 +9,7 @@ import { Collection } from "../entities/collection.entity";
 import { Route } from "../entities/route.entity";
 import type { User } from "../entities/user.entity";
 import { EntitlementsService } from "../entitlements/entitlements.service";
+import { asViewer, mayReadRoute, type Viewer, visibilityRule } from "../routes/route-access";
 import { toRouteResponseDto } from "../routes/route.mapper";
 import { toPublicUserDto } from "../users/user.mapper";
 import type { CollectionDetailResponseDto, CollectionResponseDto } from "./dto/collection-response.dto";
@@ -29,22 +30,25 @@ export class CollectionsService {
 		private readonly entitlements: EntitlementsService,
 	) {}
 
-	// Pivot rows ordered by position; non-owners never see private routes,
-	// even inside a public collection. A soft-deleted member is dropped
+	// Pivot rows ordered by position. A Collection the viewer may read acts as
+	// a link to its members, so a member is shown when the viewer could read
+	// it by id (the owner: all of them) or by link (anyone: all but private).
+	// Non-owners never see private routes, even inside a public collection.
+	// A soft-deleted member is dropped
 	// explicitly (ADR 0012): whether relation populate honours the filter is
 	// the ORM's call, so a member it leaves as an unloaded reference or loads
 	// with deletedAt set never reaches a response.
-	private visibleRoutes(collection: Collection, isOwner: boolean): Route[] {
-		const ordered = collection.routes
+	private visibleRoutes(collection: Collection, viewer: Viewer): Route[] {
+		return collection.routes
 			.getItems()
 			.sort((a, b) => a.position - b.position)
 			.map((cr) => cr.route)
-			.filter((r) => wrap(r).isInitialized() && !r.deletedAt);
-		return isOwner ? ordered : ordered.filter((r) => r.visibility !== "private");
+			.filter((r) => wrap(r).isInitialized() && !r.deletedAt)
+			.filter((r) => mayReadRoute(r, viewer, "id") || mayReadRoute(r, viewer, "token"));
 	}
 
-	private toResponseDto(collection: Collection, isOwner: boolean): CollectionResponseDto {
-		const routes = this.visibleRoutes(collection, isOwner);
+	private toResponseDto(collection: Collection, viewer: Viewer): CollectionResponseDto {
+		const routes = this.visibleRoutes(collection, viewer);
 		const owner = wrap(collection.user).toJSON() as User;
 		return {
 			id: collection.id,
@@ -60,11 +64,15 @@ export class CollectionsService {
 		};
 	}
 
-	private toDetailResponseDto(collection: Collection, isOwner: boolean): CollectionDetailResponseDto {
-		const routes = this.visibleRoutes(collection, isOwner);
+	private toDetailResponseDto(collection: Collection, viewerId: number | null): CollectionDetailResponseDto {
+		const viewer = asViewer(viewerId);
+		const routes = this.visibleRoutes(collection, viewer);
 		return {
-			...this.toResponseDto(collection, isOwner),
-			routes: routes.map((r) => toRouteResponseDto(r, this.config.analytics.salt)),
+			...this.toResponseDto(collection, viewer),
+			// A Collection holds only its owner's Routes. A stranger gets the
+			// stranger shape: an unlisted member is readable through the
+			// Collection, but its own share token is not handed out (ADR 0027).
+			routes: routes.map((r) => toRouteResponseDto(r, viewer, this.config.analytics.salt)),
 		};
 	}
 
@@ -73,7 +81,7 @@ export class CollectionsService {
 			{ user: userId },
 			{ populate: ["user", "routes", "routes.route"], orderBy: { createdAt: "DESC" } },
 		);
-		return collections.map((c) => this.toResponseDto(c, true));
+		return collections.map((c) => this.toResponseDto(c, { id: userId }));
 	}
 
 	// Collections are Pro (ADR 0039): a free User keeps reading, renaming and
@@ -89,7 +97,7 @@ export class CollectionsService {
 		});
 		await this.em.persist(collection).flush();
 		await this.em.populate(collection, ["user"]);
-		return this.toResponseDto(collection, true);
+		return this.toResponseDto(collection, { id: userId });
 	}
 
 	// Same visibility semantics as routes: ids serve owners and public
@@ -104,11 +112,10 @@ export class CollectionsService {
 		if (!collection) {
 			throw new NotFoundException(`Collection with ID ${id} not found`);
 		}
-		const isOwner = viewerId !== null && collection.user.id === viewerId;
-		if (!isOwner && collection.visibility !== "public") {
+		if (!visibilityRule(collection.user.id, asViewer(viewerId), collection.visibility, "id")) {
 			throw new NotFoundException(`Collection with ID ${id} not found`);
 		}
-		return this.toDetailResponseDto(collection, isOwner);
+		return this.toDetailResponseDto(collection, viewerId);
 	}
 
 	// Share-link lookup: serves public and unlisted collections to anyone
@@ -118,18 +125,17 @@ export class CollectionsService {
 			{ shareToken },
 			{ populate: ["user", "routes", "routes.route", "routes.route.user"] },
 		);
-		if (!collection || collection.visibility === "private") {
+		if (!collection || !visibilityRule(collection.user.id, asViewer(viewerId), collection.visibility, "token")) {
 			throw new NotFoundException("Collection not found");
 		}
-		const isOwner = viewerId !== null && collection.user.id === viewerId;
-		return this.toDetailResponseDto(collection, isOwner);
+		return this.toDetailResponseDto(collection, viewerId);
 	}
 
 	async update(id: number, dto: UpdateCollectionDto, userId: number): Promise<CollectionResponseDto> {
 		const collection = await this.findOwnedOrFail(id, userId);
 		this.collectionRepository.assign(collection, dto);
 		await this.em.persist(collection).flush();
-		return this.toResponseDto(collection, true);
+		return this.toResponseDto(collection, { id: userId });
 	}
 
 	async remove(id: number, userId: number): Promise<void> {
@@ -171,7 +177,7 @@ export class CollectionsService {
 		});
 		await this.em.persist(collection).flush();
 		await this.em.populate(collection, ["routes.route.user"]);
-		return this.toDetailResponseDto(collection, true);
+		return this.toDetailResponseDto(collection, userId);
 	}
 
 	private async findOwnedOrFail(id: number, userId: number): Promise<Collection> {

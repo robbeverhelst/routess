@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import type { PublicUserWire } from "@routess/core";
 
 import { USER_DELETION_STATUSES, USER_ROLES, type UserDeletionStatus, type UserRole } from "../../entities/user.entity";
 import { UserPreferencesDto } from "./user-preferences.dto";
@@ -104,7 +105,7 @@ export class UserProfileDto extends UserResponseDto {
 // Owner info embedded in route/collection responses, which are visible to
 // other (possibly anonymous) users. Deliberately excludes email, role,
 // preferences, and deletion state: never add PII here.
-export class PublicUserDto {
+export class PublicUserDto implements PublicUserWire {
 	@ApiProperty({
 		example: 1,
 	})

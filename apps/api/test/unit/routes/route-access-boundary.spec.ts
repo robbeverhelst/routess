@@ -21,7 +21,7 @@ const OWNER_DIRS = ["entities/", "migrations/"];
 // Literal comparisons that are not a read rule, each with its reason and the
 // exact number of occurrences, so a new one in the same file still fails.
 const NOT_A_READ_RULE: Record<string, { count: number; reason: string }> = {
-	"routes/route-writer.ts": { count: 2, reason: "write side (ADR 0011): publishedAt stamping, copies start private" },
+	"routes/route-writer.ts": { count: 2, reason: "write side (ADR 0011): stampPublishedAt, copies start private" },
 	"routes/routes.controller.ts": {
 		count: 3,
 		reason: "PAT confirmation prompt for a request body going public; GPX X-Robots-Tag",
@@ -30,15 +30,6 @@ const NOT_A_READ_RULE: Record<string, { count: number; reason: string }> = {
 		count: 1,
 		reason: "PAT confirmation prompt for a request body going public",
 	},
-};
-
-// Copies the migration has not reached yet; each slice shrinks this list.
-const PENDING: Record<string, { count: number; reason: string }> = {
-	"routes/routes.service.ts": { count: 3, reason: "public-only listings and update's publishedAt stamp (slice 4)" },
-	"social/social.service.ts": { count: 4, reason: "feed and inbox predicates (slice 4)" },
-	"profiles/profiles.service.ts": { count: 4, reason: "public-only predicates and raw SQL (slice 4)" },
-	"places/regional-hubs.service.ts": { count: 2, reason: "public-only predicate (slice 4)" },
-	"collections/collections.service.ts": { count: 3, reason: "member filter and Collection visibility (slice 5)" },
 };
 
 async function literalCounts(): Promise<Map<string, number>> {
@@ -55,7 +46,7 @@ async function literalCounts(): Promise<Map<string, number>> {
 describe("Route visibility rules live in RouteAccess", () => {
 	it("no module outside RouteAccess compares visibility against a literal", async () => {
 		const counts = await literalCounts();
-		const allowed = { ...NOT_A_READ_RULE, ...PENDING };
+		const allowed = NOT_A_READ_RULE;
 		const unexpected = [...counts].filter(([file, n]) => allowed[file]?.count !== n);
 		const stale = Object.entries(allowed).filter(([file, { count }]) => (counts.get(file) ?? 0) !== count);
 		// A stale entry means a copy was removed: lower or drop it here.

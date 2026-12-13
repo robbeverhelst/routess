@@ -23,7 +23,7 @@ export class FakeRoutingEngine extends RoutingEngine {
 	calls: EngineMethod[] = [];
 
 	locateHandler = (points: LocatePoint[], _costing: EngineCosting): LocatedPoint[] =>
-		points.map((p) => ({ edges: [{ coordinate: [p.lon, p.lat], distanceM: 0, reach: 50, use: "road" }] }));
+		points.map((p) => ({ edges: [{ coordinate: [p.lon, p.lat], distanceM: 0, reach: 50, serviceWay: false }] }));
 
 	routeHandler = (locations: EngineLocation[], _costing: EngineCosting): EngineRoute => ({
 		legs: [{ lengthKm: 0, timeS: 0 }],

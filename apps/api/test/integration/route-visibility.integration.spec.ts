@@ -91,6 +91,32 @@ describe("Route Visibility Integration Tests", () => {
 			await request(app.getHttpServer()).get(`/api/v1/routes/${shareToken}`).expect(404);
 		});
 
+		// Viewer-aware shape (ADR 0027): only the owner's carries the owner-only
+		// fields, so a public Route's link can't outlive a flip to unlisted.
+		it("a stranger reading a public route by id gets no shareToken or favourite; the owner gets both", async () => {
+			const { user, accessToken } = await createTestUserWithAuth(app, { email: "alice@example.com" });
+			const { accessToken: bobToken } = await createTestUserWithAuth(app, { email: "bob@example.com" });
+			const { id, shareToken } = await createRoute(app, user.id, "public");
+
+			const anon = await request(app.getHttpServer()).get(`/api/v1/routes/${id}`).expect(200);
+			expect(anon.body.shareToken).toBeUndefined();
+			expect(anon.body.favourite).toBeUndefined();
+
+			const stranger = await request(app.getHttpServer())
+				.get(`/api/v1/routes/${id}`)
+				.set("Authorization", `Bearer ${bobToken}`)
+				.expect(200);
+			expect(stranger.body.shareToken).toBeUndefined();
+			expect(stranger.body.favourite).toBeUndefined();
+
+			const owner = await request(app.getHttpServer())
+				.get(`/api/v1/routes/${id}`)
+				.set("Authorization", `Bearer ${accessToken}`)
+				.expect(200);
+			expect(owner.body.shareToken).toBe(shareToken);
+			expect(owner.body.favourite).toBe(false);
+		});
+
 		it("anonymous viewer can read a public route", async () => {
 			const { user } = await createTestUserWithAuth(app, { email: "alice@example.com" });
 			const { id } = await createRoute(app, user.id, "public");
@@ -160,6 +186,24 @@ describe("Route Visibility Integration Tests", () => {
 			expect(response.body).toHaveLength(1);
 			expect(response.body[0].id).toBe(publicId);
 			expect(response.body[0].visibility).toBe("public");
+		});
+
+		it("lists newest PublishedAt first, id breaking ties, never-published last", async () => {
+			const { user } = await createTestUserWithAuth(app, { email: "alice@example.com" });
+			const first = await createRoute(app, user.id, "public", "Created first, published last");
+			const second = await createRoute(app, user.id, "public", "Created second, published first");
+			const third = await createRoute(app, user.id, "public", "Created third, same PublishedAt as second");
+			const unpublished = await createRoute(app, user.id, "public", "Created last, no PublishedAt");
+			const sql = app.get(MikroORM).em.getConnection();
+			await sql.execute(`update "route" set "published_at" = '2026-12-05T10:00:00Z' where "id" = ?`, [first.id]);
+			await sql.execute(`update "route" set "published_at" = '2026-12-01T10:00:00Z' where "id" in (?, ?)`, [
+				second.id,
+				third.id,
+			]);
+			await sql.execute(`update "route" set "published_at" = null where "id" = ?`, [unpublished.id]);
+
+			const response = await request(app.getHttpServer()).get(`/api/v1/routes/by-user/${user.id}`).expect(200);
+			expect(response.body.map((r: { id: number }) => r.id)).toEqual([first.id, third.id, second.id, unpublished.id]);
 		});
 
 		it("returns an empty array when the owner has no public routes", async () => {

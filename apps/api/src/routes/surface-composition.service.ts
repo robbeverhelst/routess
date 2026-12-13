@@ -1,10 +1,10 @@
 import { EntityManager } from "@mikro-orm/core";
 import { Injectable, Logger } from "@nestjs/common";
-import { downsampleCoordinates, surfaceCompositionFromEdges, valhallaCostingModelForActivity } from "@routess/core";
+import { downsampleCoordinates, surfaceComposition, valhallaCostingModelForActivity } from "@routess/core";
 
 import { Route } from "../entities/route.entity";
 import { RoutingEngine } from "../routing/routing-engine";
-import { traceSurfaceEdges } from "../routing/routing.service";
+import { traceSurface } from "../routing/routing.service";
 
 const MAX_SHAPE_POINTS = 1500;
 
@@ -30,8 +30,8 @@ export class SurfaceCompositionService {
 			if (!route?.geometry || route.geometry.length < 2) return;
 			const shape = downsampleCoordinates(route.geometry, MAX_SHAPE_POINTS).map(([lng, lat]) => ({ lat, lon: lng }));
 			const costing = valhallaCostingModelForActivity(route.activity ?? "cycle");
-			const data = await traceSurfaceEdges(this.engine, shape, costing);
-			const composition = surfaceCompositionFromEdges(data.edges, data.shape);
+			const trace = await traceSurface(this.engine, shape, costing);
+			const composition = surfaceComposition(trace.edges, trace.shape);
 			if (!composition) return;
 			route.surfaceComposition = composition;
 			await em.persist(route).flush();

@@ -26,7 +26,14 @@ describe("publicRouteLink", () => {
 		expect(parseRouteSlugId(link?.slugId ?? "")).toEqual({ slug: "kastelenroute-gent", token });
 	});
 
-	it("addresses a public Route by its id", () => {
+	it("has no link for an unlisted Route without its token", () => {
+		expect(publicRouteLink({ ...base, visibility: "unlisted", shareToken: undefined })).toBeNull();
+	});
+
+	it("addresses a public Route by its id, with or without its token", () => {
+		expect(publicRouteLink({ ...base, visibility: "public", shareToken: undefined })?.slugId).toBe(
+			"kastelenroute-gent-42",
+		);
 		const link = publicRouteLink({ ...base, visibility: "public" });
 		expect(link?.ref).toBe(42);
 		expect(link?.slugId).toBe("kastelenroute-gent-42");

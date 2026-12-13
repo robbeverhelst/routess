@@ -3,7 +3,7 @@ title: State management
 description: Zustand stores, persistence, and undo/redo.
 ---
 
-routess uses **Zustand** for client state. Stores live in `packages/core/src/stores/` so the web and (future) mobile app can share them.
+routess uses **Zustand** for client state. The RouteDraft store lives in `apps/web/src/features/routing/` next to the RouteDraft editor, which with `routeDraftCommands` is its only write interface; other stores live in `apps/web/src/stores/`.
 
 ## Stores
 

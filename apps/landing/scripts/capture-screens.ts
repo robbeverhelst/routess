@@ -20,7 +20,7 @@ import { resolve } from "node:path";
  */
 import { deflateSync } from "node:zlib";
 
-import { STATIC_PREVIEW_COLORS } from "@routess/core";
+import { downsampleCoordinates, encodePolyline5, STATIC_PREVIEW_COLORS } from "@routess/core";
 
 import {
 	type DemoRoute,
@@ -102,35 +102,6 @@ async function fetchDirectionsGeometry(route: DemoRoute, token: string): Promise
 	return geometry;
 }
 
-function decimate(points: [number, number][], maxPoints: number): [number, number][] {
-	if (points.length <= maxPoints) return points;
-	const step = (points.length - 1) / (maxPoints - 1);
-	return Array.from({ length: maxPoints }, (_, i) => points[Math.round(i * step)] as [number, number]);
-}
-
-function encodePolyline(points: [number, number][]): string {
-	let lastLat = 0;
-	let lastLng = 0;
-	let out = "";
-	const push = (value: number) => {
-		let v = value < 0 ? ~(value << 1) : value << 1;
-		while (v >= 0x20) {
-			out += String.fromCharCode((0x20 | (v & 0x1f)) + 63);
-			v >>= 5;
-		}
-		out += String.fromCharCode(v + 63);
-	};
-	for (const [lng, lat] of points) {
-		const latE5 = Math.round(lat * 1e5);
-		const lngE5 = Math.round(lng * 1e5);
-		push(latE5 - lastLat);
-		push(lngE5 - lastLng);
-		lastLat = latE5;
-		lastLng = lngE5;
-	}
-	return out;
-}
-
 interface StaticShot {
 	route: DemoRoute;
 	file: string;
@@ -146,8 +117,8 @@ interface StaticShot {
 
 async function downloadStaticPreview(shot: StaticShot, token: string): Promise<void> {
 	const geometry = await fetchDirectionsGeometry(shot.route, token);
-	const sampled = decimate(geometry, 100);
-	const overlays = [`path-${shot.strokeWidth ?? 4}+${ROUTE_COLOR}-1(${encodeURIComponent(encodePolyline(sampled))})`];
+	const sampled = downsampleCoordinates(geometry, 100);
+	const overlays = [`path-${shot.strokeWidth ?? 4}+${ROUTE_COLOR}-1(${encodeURIComponent(encodePolyline5(sampled))})`];
 	if (shot.showPins !== false) {
 		const fmt = (n: number) => n.toFixed(5);
 		const [startLng, startLat] = sampled[0] as [number, number];

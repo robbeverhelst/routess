@@ -19,7 +19,8 @@ import type {
 } from "@routess/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useRoutingStore } from "@/stores/routingStore";
+import { routeDraftCommands } from "@/features/routing/routeDraftCommands";
+import { useRoutingStore } from "@/features/routing/routingStore";
 
 import { resetAnonymousId } from "./analytics/anonymous-id";
 import type { CreationSource } from "./analytics/events";
@@ -158,7 +159,7 @@ export function useDeleteRoute() {
 			// plan panel, drop the binding so the next save creates a new route.
 			const routing = useRoutingStore.getState();
 			if (routing.mode.kind === "editing" && routing.mode.routeId === routeId) {
-				routing.setMode({ kind: "unsaved" });
+				routeDraftCommands.unbind();
 			}
 
 			trackEvent({ name: "route_deleted", properties: {} });

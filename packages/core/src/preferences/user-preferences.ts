@@ -1,9 +1,11 @@
 import { mergeRoutingDefaults, normalizeRoutingDefaults } from "../routing/preferences";
 import type { RoutingDefaults, RoutingPreferences } from "../routing/types";
+import { ROUTE_ACTIVITIES, ROUTE_VISIBILITIES, type RouteVisibility } from "../types";
 
 export type RoutingDefaultsUpdate = Partial<Record<UserPreferenceActivity, Partial<RoutingPreferences>>>;
 
-export const ACTIVITIES = ["run", "cycle", "walk"] as const;
+// The preference vocabulary is the Route vocabulary: one list, two names.
+export const ACTIVITIES = ROUTE_ACTIVITIES;
 export type UserPreferenceActivity = (typeof ACTIVITIES)[number];
 
 export const UNITS = ["km", "mi"] as const;
@@ -11,8 +13,6 @@ export type UserPreferenceUnits = (typeof UNITS)[number];
 
 export const MAP_STYLES = ["streets", "outdoors", "satellite"] as const;
 export type UserPreferenceMapStyle = (typeof MAP_STYLES)[number];
-
-import { ROUTE_VISIBILITIES, type RouteVisibility } from "../types";
 
 export { ROUTE_VISIBILITIES, type RouteVisibility };
 

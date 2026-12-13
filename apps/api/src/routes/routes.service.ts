@@ -15,6 +15,7 @@ import { APP_CONFIG } from "../config/config.module";
 import { Route } from "../entities/route.entity";
 import { ExternalRoutesService } from "../external-routes/external-routes.service";
 import { PlacesService } from "../places/places.service";
+import { RouteLibraryService } from "../route-library/route-library.service";
 import { ROUTE_DELETED, type RouteDeletedEvent } from "../telemetry/domain-events";
 import type { CreateRouteDto } from "./dto/create-route.dto";
 import type { PublicRouteSummaryDto } from "./dto/public-route-summary.dto";
@@ -26,9 +27,9 @@ import {
 } from "./dto/public-routes-query.dto";
 import type { RouteResponseDto } from "./dto/route-response.dto";
 import type { UpdateRouteDto } from "./dto/update-route.dto";
-import { asViewer, RouteAccess } from "./route-access";
-import { applyBbox, type RouteOrigin, RouteWriter } from "./route-writer";
-import { toPublicRouteSummaryDto, toRouteResponseDto } from "./route.mapper";
+import { asViewer, RouteAccess, type Viewer, visibleTo } from "./route-access";
+import { applyBbox, type RouteOrigin, RouteWriter, stampPublishedAt } from "./route-writer";
+import { type RouteResponseOptions, toPublicRouteSummaryDto, toRouteResponseDto } from "./route.mapper";
 import { SurfaceCompositionService } from "./surface-composition.service";
 
 // Exactly what PublicRouteSummaryDto and the Indexable gate read. Loading the
@@ -72,16 +73,17 @@ export class RoutesService {
 		private readonly externalRoutes: ExternalRoutesService,
 		private readonly writer: RouteWriter,
 		private readonly access: RouteAccess,
+		private readonly routeLibrary: RouteLibraryService,
 	) {}
 
-	private toResponseDto(route: Route): RouteResponseDto {
-		return toRouteResponseDto(route, this.config.analytics.salt);
+	private toResponseDto(route: Route, viewer: Viewer, options?: RouteResponseOptions): RouteResponseDto {
+		return toRouteResponseDto(route, viewer, this.config.analytics.salt, options);
 	}
 
 	// The User's Route carrying this clientRef, if any (see Route.clientRef).
 	private async findByClientRef(userId: number, clientRef: string): Promise<RouteResponseDto | null> {
 		const existing = await this.em.findOne(Route, { user: userId, clientRef }, { populate: ["user"] });
-		return existing ? this.toResponseDto(existing) : null;
+		return existing ? this.toResponseDto(existing, { id: userId }) : null;
 	}
 
 	async create(createRouteDto: CreateRouteDto, userId: number): Promise<RouteResponseDto> {
@@ -119,7 +121,7 @@ export class RoutesService {
 		} else {
 			origin = { kind: "draft", input, provenance };
 		}
-		return this.toResponseDto(await this.writer.create(userId, origin));
+		return this.toResponseDto(await this.writer.create(userId, origin), { id: userId });
 	}
 
 	async findAll(userId: number, limit: number, offset: number): Promise<{ items: RouteResponseDto[]; total: number }> {
@@ -127,7 +129,7 @@ export class RoutesService {
 			{ user: userId },
 			{ populate: ["user"], orderBy: { createdAt: "DESC" }, limit, offset },
 		);
-		return { items: routes.map((route) => this.toResponseDto(route)), total };
+		return { items: routes.map((route) => this.toResponseDto(route, { id: userId })), total };
 	}
 
 	// findOne (by numeric id): owners see their route regardless of visibility;
@@ -136,14 +138,16 @@ export class RoutesService {
 	// the link" tier; unlisted access goes through findOneByShareToken instead.
 	// Everything else 404s (never 403, to avoid leaking existence).
 	async findOne(id: number, viewerId: number | null): Promise<RouteResponseDto> {
-		return this.toResponseDto(await this.access.readable(asViewer(viewerId), { id }));
+		const viewer = asViewer(viewerId);
+		return this.toResponseDto(await this.access.readable(viewer, { id }), viewer);
 	}
 
 	// Share-link lookup: serves public and unlisted routes to anyone holding
 	// the unguessable token. Private routes 404 even with the token (revoking
 	// a share is as simple as flipping the route back to private).
-	async findOneByShareToken(shareToken: string): Promise<RouteResponseDto> {
-		return this.toResponseDto(await this.access.readable(null, { shareToken }));
+	async findOneByShareToken(shareToken: string, viewerId: number | null = null): Promise<RouteResponseDto> {
+		const viewer = asViewer(viewerId);
+		return this.toResponseDto(await this.access.readable(viewer, { shareToken }), viewer, { viaShareToken: true });
 	}
 
 	// Public route listing behind two gates (CONTEXT.md "Discover"):
@@ -168,7 +172,7 @@ export class RoutesService {
 			maxDistance: query.maxDistance,
 			bbox: query.bbox ? parseBbox(query.bbox) : undefined,
 		};
-		const where = { visibility: "public", ...publicListingWhere(filters, gate) } as FilterQuery<Route>;
+		const where = { ...visibleTo(null), ...publicListingWhere(filters, gate) } as FilterQuery<Route>;
 
 		// The seeded ExternalRoute layer is unioned in at read time (the ODbL
 		// "Produced Work", ADR 0035). We fetch a window of `offset + limit` from
@@ -210,7 +214,7 @@ export class RoutesService {
 		const [candidates, routeTotal] = await this.routeRepository.findAndCount(where, {
 			fields: INDEXABLE_SUMMARY_FIELDS,
 			populate: ["user"],
-			orderBy: { updatedAt: "DESC" },
+			orderBy: { updatedAt: "DESC", id: "DESC" },
 			limit: take,
 		});
 		const routeItems = candidates
@@ -225,22 +229,16 @@ export class RoutesService {
 	// 'unlisted' so that "browse Alice's routes" only surfaces Routes she has
 	// explicitly marked discoverable.
 	async findPublicByOwner(ownerId: number): Promise<RouteResponseDto[]> {
-		const routes = await this.routeRepository.find(
-			{ user: ownerId, visibility: "public" },
-			{ populate: ["user"], orderBy: { createdAt: "DESC" }, limit: 100 },
-		);
-		return routes.map((r) => this.toResponseDto(r));
+		const routes = await this.routeLibrary.publicByOwner(ownerId, "browse");
+		// Publicly cached and identical for every viewer: the stranger shape.
+		return routes.map((r) => this.toResponseDto(r, null));
 	}
 
 	async update(id: number, updateRouteDto: UpdateRouteDto, userId: number): Promise<RouteResponseDto> {
 		const route = await this.access.owned({ id: userId }, id);
 		const previousStart = (route.geometry?.[0] ?? route.waypoints[0]?.coord)?.join(",");
 		this.routeRepository.assign(route, updateRouteDto);
-		// PublishedAt: stamped on the first transition to public, never bumped
-		// afterward — re-publishing restores feed position (CONTEXT.md).
-		if (route.visibility === "public" && !route.publishedAt) {
-			route.publishedAt = new Date();
-		}
+		stampPublishedAt(route);
 		const geometryChanged = updateRouteDto.geometry !== undefined || updateRouteDto.waypoints !== undefined;
 		if (geometryChanged) {
 			applyBbox(route);
@@ -257,7 +255,7 @@ export class RoutesService {
 		if (geometryChanged || !route.surfaceComposition) {
 			void this.surfaces.deriveForRoute(route.id);
 		}
-		return this.toResponseDto(route);
+		return this.toResponseDto(route, { id: userId });
 	}
 
 	async remove(id: number, userId: number): Promise<void> {
@@ -299,10 +297,23 @@ function indexableSortKey(summary: PublicRouteSummaryDto): number {
 	return summary.updatedAt ? Date.parse(summary.updatedAt) : 0;
 }
 
-function mergeSummariesDesc(
+// ExternalRoute summaries carry a '{slug}-x{id}' slugId (ADR 0025 amendment).
+function isExternalSummary(s: PublicRouteSummaryDto): boolean {
+	return /-x\d+$/.test(s.slugId ?? "");
+}
+
+// Total order for equal sort keys, so every window of the paged sitemap agrees
+// on the order: user Routes before ExternalRoutes, then higher id first.
+export function tieBreak(x: PublicRouteSummaryDto, y: PublicRouteSummaryDto): number {
+	const kx = isExternalSummary(x) ? 1 : 0;
+	const ky = isExternalSummary(y) ? 1 : 0;
+	return kx - ky || y.id - x.id;
+}
+
+export function mergeSummariesDesc(
 	a: PublicRouteSummaryDto[],
 	b: PublicRouteSummaryDto[],
 	keyFn: (s: PublicRouteSummaryDto) => number,
 ): PublicRouteSummaryDto[] {
-	return [...a, ...b].sort((x, y) => keyFn(y) - keyFn(x));
+	return [...a, ...b].sort((x, y) => keyFn(y) - keyFn(x) || tieBreak(x, y));
 }

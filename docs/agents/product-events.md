@@ -71,7 +71,7 @@ Umami captures these automatically from the request. Do not duplicate them as ev
 
 | Event | When | Properties |
 |---|---|---|
-| `first_run_action_chosen` | User picks a starting path from the first-run action bar over the empty map | `choice: "generate" \| "draw"` |
+| `first_run_action_chosen` | User picks a starting path from the first-run action bar over the empty map | `choice: "generate" \| "import" \| "draw"` |
 | `route_draft_started` | A draft goes from zero to one waypoint | `creation_source: "manual" \| "generated" \| "imported"` |
 
 The action bar shows only on mobile, in the Plan context, while there are no waypoints and the user has not dismissed it (`apps/web/src/components/FirstRunActions.tsx`). `"generate"` opens the loop generator and dismisses the bar permanently (per-device, `firstRunActionsDismissed` in the settings store). `"draw"` swaps the buttons for a tap hint and is deliberately *not* persisted, so a reload offers both paths again.

@@ -4,6 +4,8 @@ import { join } from "node:path";
 import {
 	buildRouteGpx,
 	decodePolyline6,
+	type GenerateResponseWire,
+	type GenerationCandidateWire,
 	type Heading,
 	HEADINGS,
 	ROUTE_ACTIVITIES,
@@ -22,23 +24,6 @@ import type { RouteResponse } from "./routes";
 interface Location {
 	lat: number;
 	lon: number;
-}
-
-interface GenerationCandidate {
-	bearingDeg: number;
-	viaPoints: Location[];
-	shape: string;
-	distanceKm: number;
-	durationSeconds: number;
-	overlapPct: number;
-	score: number;
-	lowQuality: boolean;
-	surfaceMetersByBucket: Record<string, number>;
-}
-
-interface GenerateResponse {
-	candidates: GenerationCandidate[];
-	failure?: { code: string; bestOverlapPct?: number };
 }
 
 const FAILURE_MESSAGES: Record<string, string> = {
@@ -85,7 +70,7 @@ function formatSurfaces(metersByBucket: Record<string, number>): string {
 		.join(", ");
 }
 
-function renderCandidates(data: GenerateResponse): string {
+function renderCandidates(data: GenerateResponseWire): string {
 	const header = "#\tbearing\tdistance\tduration\toverlap\tscore\tsurfaces";
 	const rows = data.candidates.map((candidate, index) => {
 		const quality = candidate.lowQuality ? " (low quality)" : "";
@@ -102,7 +87,7 @@ function renderCandidates(data: GenerateResponse): string {
 	return `${header}\n${rows.join("\n")}`;
 }
 
-function candidateWaypoints(start: Location, candidate: GenerationCandidate): Waypoint[] {
+function candidateWaypoints(start: Location, candidate: GenerationCandidateWire): Waypoint[] {
 	return [start, ...candidate.viaPoints, start].map((point) => ({
 		coord: [point.lon, point.lat] as [number, number],
 		type: "routed" as const,
@@ -129,7 +114,7 @@ async function saveCandidate(
 	start: Location,
 	activity: RouteActivity,
 	preferences: { surfacePreference: string; avoidFerries: boolean; avoidHighways: boolean },
-	candidate: GenerationCandidate,
+	candidate: GenerationCandidateWire,
 	index: number,
 ): Promise<void> {
 	const config = loadConfig();
@@ -194,7 +179,7 @@ export function registerGenerateCommand(program: Command): void {
 					avoidHighways: Boolean(options.avoidHighways),
 				};
 
-				const response = await request<GenerateResponse>(config, "/api/v1/generation", {
+				const response = await request<GenerateResponseWire>(config, "/api/v1/generation", {
 					method: "POST",
 					body: {
 						start,

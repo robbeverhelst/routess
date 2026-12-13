@@ -1,7 +1,6 @@
 import { MikroOrmModule } from "@mikro-orm/nestjs";
 import { Module } from "@nestjs/common";
 
-import { AnalyticsModule } from "../analytics/analytics.module";
 import { AuthModule } from "../auth/auth.module";
 import { Entitlement } from "../entities/entitlement.entity";
 import { Payment } from "../entities/payment.entity";
@@ -13,12 +12,7 @@ import { UsersController } from "./users.controller";
 import { UsersService } from "./users.service";
 
 @Module({
-	imports: [
-		MikroOrmModule.forFeature([User, Route, Entitlement, Payment]),
-		AuthModule,
-		RouteLibraryModule,
-		AnalyticsModule,
-	],
+	imports: [MikroOrmModule.forFeature([User, Route, Entitlement, Payment]), AuthModule, RouteLibraryModule],
 	controllers: [UsersController],
 	providers: [UsersService, DataExportService],
 	exports: [UsersService],

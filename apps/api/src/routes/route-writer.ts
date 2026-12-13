@@ -47,9 +47,7 @@ export class RouteWriter {
 		// is built inside the gate so the count never sees it.
 		const route = await this.entitlements.saveWithinRouteAllowance({ id: ownerId }, async (em) => {
 			const route = em.create(Route, { ...data, user: ownerId });
-			if (route.visibility === "public") {
-				route.publishedAt = new Date();
-			}
+			stampPublishedAt(route);
 			applyBbox(route);
 			await em.persist(route).flush();
 			return route;
@@ -144,6 +142,14 @@ function clientFields(input: RouteInput) {
 		tags: input.tags ?? [],
 		favourite: input.favourite ?? false,
 	};
+}
+
+// PublishedAt (CONTEXT.md): stamped on the first transition to public, never
+// bumped afterward, so re-publishing restores feed position. Write side.
+export function stampPublishedAt(route: Route): void {
+	if (route.visibility === "public" && !route.publishedAt) {
+		route.publishedAt = new Date();
+	}
 }
 
 // The persisted bbox (ADR 0030), from the route's geometry, falling back to

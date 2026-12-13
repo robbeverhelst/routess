@@ -5,7 +5,9 @@ import {
 	ROUTE_ACTIVITIES,
 	ROUTE_VISIBILITIES,
 	type RouteActivity,
+	type RouteForkWire,
 	type RouteVisibility,
+	type RouteWire,
 	type SurfaceComposition,
 	WAYPOINT_TYPES,
 	type WaypointType,
@@ -37,7 +39,7 @@ class WaypointResponseDto {
 	timestamp?: string;
 }
 
-export class ForkedFromExternalRouteDto {
+export class ForkedFromExternalRouteDto implements RouteForkWire {
 	@ApiProperty({ description: "Id of the ExternalRoute the geometry was forked from." })
 	externalRouteId!: number;
 
@@ -48,7 +50,7 @@ export class ForkedFromExternalRouteDto {
 	attribution?: string;
 }
 
-export class RouteResponseDto {
+export class RouteResponseDto implements RouteWire {
 	@ApiProperty()
 	id!: number;
 
@@ -67,8 +69,8 @@ export class RouteResponseDto {
 	@ApiProperty({ type: [String] })
 	tags!: string[];
 
-	@ApiProperty({ description: "Whether the owner marked this route as a favourite" })
-	favourite!: boolean;
+	@ApiPropertyOptional({ description: "Whether the owner marked this route as a favourite. Owner only." })
+	favourite?: boolean;
 
 	@ApiProperty({
 		type: [WaypointResponseDto],
@@ -145,7 +147,7 @@ export class RouteResponseDto {
 			"Unguessable 32-hex handle for share links. Unlisted routes are only reachable anonymously via this token.",
 		example: "9f86d081884c7d659a2feaa0c55ad015",
 	})
-	shareToken!: string;
+	shareToken?: string;
 
 	@ApiProperty({
 		type: PublicUserDto,

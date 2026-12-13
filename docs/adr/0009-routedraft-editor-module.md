@@ -6,6 +6,8 @@ A React provider (`RouteDraftEditorProvider`) holds the editor and a hook (`useR
 
 The legacy `WaypointManager.ts` (325 lines, 7-arg signatures) and `RouteIOService.ts` (243 lines, four exported functions each carrying its own copy of the same plumbing) are deleted. `useRouteActions` shrinks from 247 lines to ~120; each handler becomes `editor.<method>(...)`.
 
+**Map-free edits (December 2026).** The editor needs a Mapbox map and is `null` until the map loads, but the plan panel and modals edit the RouteDraft before that (reorder, remove, clear, rename, activity, RoutingPreferences, map lock). Those edits live beside the editor in `features/routing/routeDraftCommands.ts`; together they are the only way code outside `features/routing/` changes the RouteDraft. The store's setter hooks are no longer exported, and `routeDraftBoundary.test.ts` fails when a file outside `features/routing/` reaches a store setter.
+
 ## Considered options
 
 - **Keep `WaypointManager`, just rename it** — rejected: the friction was the *interface shape* (every function carrying `map, accessToken, setRouteDistance, setRouteDuration, setHasRoute, handleWaypointError, isMapLockedRef`), not the function names. Renaming wouldn't move locality.
