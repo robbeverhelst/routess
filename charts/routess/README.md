@@ -26,7 +26,8 @@ Plus:
 - One `Service` per app
 - One `Ingress` per app (when `ingress.enabled=true`)
 - A baseline of NetworkPolicies implementing the [ADR-0006 deny-all baseline](../../docs/adr/0006-kubernetes-deny-all-network-policy-baseline.md)
-- A `PodDisruptionBudget` for web, api, and landing
+- A `PodDisruptionBudget` (`minAvailable: 1`) for web, api, landing and docs, rendered only when the component can run more than one pod (a budget on a single replica would block every node drain)
+- A hostname topology spread for web, api, landing and docs (`global.topologySpread`), so one node rebooting never takes every replica of a component with it
 - An optional `ServiceMonitor` for the api (`monitoring.serviceMonitor.enabled=true`)
 - An optional `HorizontalPodAutoscaler` per app (`autoscaling.enabled=true`)
 - An optional weekly "routes near you" email `CronJob` (`api.weeklyDigest.enabled=true`, off by default). It mails only users who opted in, needs `api.secrets.resendApiKey` and `api.env.publicApiUrl` (unsubscribe links), and should stay off on self-hosts unless you run your own sender and privacy notice
@@ -92,7 +93,8 @@ See [`values.yaml`](values.yaml) for every key and default. The most commonly tu
 
 | Path                                    | Default          | Notes                                            |
 | --------------------------------------- | ---------------- | ------------------------------------------------ |
-| `web.replicaCount` / `api.replicaCount` | `2`              | `docs.replicaCount` is `1`                       |
+| `web.replicaCount` / `api.replicaCount` | `2`              | `landing` and `docs` also default to `2`         |
+| `global.topologySpread.enabled`         | `true`           | Spread each component across worker hostnames    |
 | `*.image.tag`                           | `latest`         | Pin to a release in production                   |
 | `*.resources.{requests,limits}`         | conservative     | Tune for your workload                           |
 | `ingress.enabled`                       | `true`           | Disable for port-forward / proxy-only setups     |

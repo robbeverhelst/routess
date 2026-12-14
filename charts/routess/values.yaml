@@ -7,6 +7,21 @@ global:
   umami:
     url: ""
     websiteId: ""
+  # Spread every stateless component (web, api, landing, docs) across worker
+  # nodes, so one node going away (a Talos upgrade reboot, a drain) never takes
+  # all replicas of a component with it. Rendered per component with that
+  # component's selector labels; a component's own topologySpreadConstraints
+  # replaces it. nodeTaintsPolicy Honor: tainted nodes (control planes, a
+  # cordoned node) don't count as domains, so the spread is over schedulable
+  # workers only. The template also adds matchLabelKeys: [pod-template-hash], so
+  # during a rollout only the new ReplicaSet's pods count. Redis stays a single
+  # cache pod and gets no spread.
+  topologySpread:
+    enabled: true
+    maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    nodeTaintsPolicy: Honor
 
 web:
   replicaCount: 2
@@ -84,6 +99,7 @@ web:
   affinity: {}
   podAnnotations: {}
   podLabels: {}
+  # Empty = the global.topologySpread default; set to override it.
   topologySpreadConstraints: []
   autoscaling:
     enabled: false
@@ -278,6 +294,7 @@ api:
   affinity: {}
   podAnnotations: {}
   podLabels: {}
+  # Empty = the global.topologySpread default; set to override it.
   topologySpreadConstraints: []
   autoscaling:
     enabled: false
@@ -460,6 +477,7 @@ landing:
   affinity: {}
   podAnnotations: {}
   podLabels: {}
+  # Empty = the global.topologySpread default; set to override it.
   topologySpreadConstraints: []
   autoscaling:
     enabled: false
@@ -471,7 +489,8 @@ landing:
     minAvailable: 1
 
 docs:
-  replicaCount: 1
+  # Two replicas + a PDB so a node reboot never takes docs.routess.com down.
+  replicaCount: 2
   image:
     repository: ghcr.io/robbeverhelst/routess-docs
     tag: latest
@@ -523,14 +542,15 @@ docs:
   affinity: {}
   podAnnotations: {}
   podLabels: {}
+  # Empty = the global.topologySpread default; set to override it.
   topologySpreadConstraints: []
   autoscaling:
     enabled: false
-    minReplicas: 1
+    minReplicas: 2
     maxReplicas: 3
     targetCPUUtilizationPercentage: 80
   podDisruptionBudget:
-    enabled: false
+    enabled: true
     minAvailable: 1
 
 ingress:
