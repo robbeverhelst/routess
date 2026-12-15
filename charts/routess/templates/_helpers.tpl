@@ -399,3 +399,39 @@ validates the same production config, so it needs every value the api needs.
       name: {{ include "routess.fullname" . }}-api
       key: resend-api-key
 {{- end }}
+
+{{/*
+Topology spread for a stateless component: the component's own
+topologySpreadConstraints win; otherwise global.topologySpread renders one
+hostname constraint selecting the component's pods. Usage:
+  include "routess.topologySpread" (dict "component" .Values.web "selector" (include "routess.web.selectorLabels" .) "root" .)
+nodeTaintsPolicy Honor: tainted nodes (the control planes, a cordoned node) are
+not counted as domains. matchLabelKeys pod-template-hash: during a rollout only
+the new ReplicaSet's pods count, so old pods don't skew the spread.
+*/}}
+{{- define "routess.topologySpread" -}}
+{{- $ts := .root.Values.global.topologySpread -}}
+{{- if .component.topologySpreadConstraints }}
+topologySpreadConstraints:
+  {{- toYaml .component.topologySpreadConstraints | nindent 2 }}
+{{- else if and $ts $ts.enabled }}
+topologySpreadConstraints:
+  - maxSkew: {{ $ts.maxSkew }}
+    topologyKey: {{ $ts.topologyKey }}
+    whenUnsatisfiable: {{ $ts.whenUnsatisfiable }}
+    nodeTaintsPolicy: {{ $ts.nodeTaintsPolicy }}
+    labelSelector:
+      matchLabels:
+        {{- .selector | nindent 8 }}
+    matchLabelKeys:
+      - pod-template-hash
+{{- end }}
+{{- end }}
+
+{{/*
+Whether a component's PodDisruptionBudget renders: enabled AND more than one pod
+can run. A minAvailable: 1 budget on a single replica blocks every node drain.
+*/}}
+{{- define "routess.pdbEnabled" -}}
+{{- if and .podDisruptionBudget.enabled (or .autoscaling.enabled (gt (int .replicaCount) 1)) -}}true{{- end -}}
+{{- end }}

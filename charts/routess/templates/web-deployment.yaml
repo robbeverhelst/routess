@@ -91,7 +91,6 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.web.topologySpreadConstraints }}
-      topologySpreadConstraints:
-        {{- toYaml . | nindent 8 }}
+      {{- with include "routess.topologySpread" (dict "component" .Values.web "selector" (include "routess.web.selectorLabels" .) "root" .) | trim }}
+      {{- . | nindent 6 }}
       {{- end }}

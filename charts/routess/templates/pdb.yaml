@@ -1,4 +1,4 @@
-{{- if .Values.web.podDisruptionBudget.enabled }}
+{{- if include "routess.pdbEnabled" .Values.web }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -18,7 +18,7 @@ spec:
       {{- include "routess.web.selectorLabels" . | nindent 6 }}
 {{- end }}
 ---
-{{- if .Values.api.podDisruptionBudget.enabled }}
+{{- if include "routess.pdbEnabled" .Values.api }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -38,7 +38,7 @@ spec:
       {{- include "routess.api.selectorLabels" . | nindent 6 }}
 {{- end }}
 ---
-{{- if and .Values.landing .Values.landing.podDisruptionBudget.enabled }}
+{{- if and .Values.landing (include "routess.pdbEnabled" .Values.landing) }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -56,4 +56,24 @@ spec:
   selector:
     matchLabels:
       {{- include "routess.landing.selectorLabels" . | nindent 6 }}
+{{- end }}
+---
+{{- if and .Values.docs (include "routess.pdbEnabled" .Values.docs) }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "routess.fullname" . }}-docs
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "routess.docs.labels" . | nindent 4 }}
+spec:
+  {{- if .Values.docs.podDisruptionBudget.minAvailable }}
+  minAvailable: {{ .Values.docs.podDisruptionBudget.minAvailable }}
+  {{- end }}
+  {{- if .Values.docs.podDisruptionBudget.maxUnavailable }}
+  maxUnavailable: {{ .Values.docs.podDisruptionBudget.maxUnavailable }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "routess.docs.selectorLabels" . | nindent 6 }}
 {{- end }}
