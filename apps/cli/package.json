@@ -35,6 +35,6 @@
 		"@routess/core": "workspace:*",
 		"@types/node": "^26.0.0",
 		"commander": "^15.0.0",
-		"typescript": "~7.0.0"
+		"typescript": "~7.1.0"
 	}
 }
