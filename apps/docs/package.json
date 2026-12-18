@@ -19,7 +19,7 @@
 		"@routess/design-tokens": "workspace:*",
 		"@tailwindcss/postcss": "^4.1.7",
 		"fumadocs-core": "^16.8.5",
-		"fumadocs-mdx": "^15.0.0",
+		"fumadocs-mdx": "^16.0.0",
 		"fumadocs-openapi": "^12.0.0",
 		"fumadocs-ui": "^16.8.5",
 		"next": "^16.4.0",
