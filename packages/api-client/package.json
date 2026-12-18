@@ -23,6 +23,6 @@
 		"@routess/core": "workspace:*"
 	},
 	"devDependencies": {
-		"typescript": "~7.0.0"
+		"typescript": "~7.1.0"
 	}
 }
