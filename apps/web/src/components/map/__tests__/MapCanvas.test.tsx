@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, type Mock, vi } from "bun:test";
+import { beforeEach, describe, expect, it, type Mock, mock, vi } from "bun:test";
 
 import { act, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
@@ -17,7 +17,7 @@ import { automock } from "@/test/helpers";
 
 import { MapCanvas } from "../MapCanvas";
 
-vi.mock("react-map-gl/mapbox", () => ({
+mock.module("react-map-gl/mapbox", () => ({
 	__esModule: true,
 	default: React.forwardRef(
 		(
@@ -67,31 +67,31 @@ vi.mock("react-map-gl/mapbox", () => ({
 	),
 }));
 
-vi.mock("@/components/providers/UserLocationProvider", async () =>
+mock.module("@/components/providers/UserLocationProvider", async () =>
 	automock(await import("@/components/providers/UserLocationProvider")),
 );
-vi.mock("@/components/hooks/useMapInitialization", async () =>
+mock.module("@/components/hooks/useMapInitialization", async () =>
 	automock(await import("@/components/hooks/useMapInitialization")),
 );
-vi.mock("@/components/hooks/useMapPositioning", async () =>
+mock.module("@/components/hooks/useMapPositioning", async () =>
 	automock(await import("@/components/hooks/useMapPositioning")),
 );
-vi.mock("@/components/hooks/useMapViewBindings", async () =>
+mock.module("@/components/hooks/useMapViewBindings", async () =>
 	automock(await import("@/components/hooks/useMapViewBindings")),
 );
-vi.mock("@/hooks/useServiceWorker", async () => automock(await import("@/hooks/useServiceWorker")));
-vi.mock("@/stores/mapViewStore", async () => automock(await import("@/stores/mapViewStore")));
-vi.mock("@/stores/redesignSettingsStore", async () => automock(await import("@/stores/redesignSettingsStore")));
-vi.mock("@/features/routing/routingStore", async () => automock(await import("@/features/routing/routingStore")));
-vi.mock("@/lib/errors", async () => automock(await import("@/lib/errors")));
-vi.mock("@/components/map/MapPopup", () => ({
+mock.module("@/hooks/useServiceWorker", async () => automock(await import("@/hooks/useServiceWorker")));
+mock.module("@/stores/mapViewStore", async () => automock(await import("@/stores/mapViewStore")));
+mock.module("@/stores/redesignSettingsStore", async () => automock(await import("@/stores/redesignSettingsStore")));
+mock.module("@/features/routing/routingStore", async () => automock(await import("@/features/routing/routingStore")));
+mock.module("@/lib/errors", async () => automock(await import("@/lib/errors")));
+mock.module("@/components/map/MapPopup", () => ({
 	MapPopup: ({ popupInfo }: any) => (
 		<div data-testid="map-popup">
 			{popupInfo.longitude},{popupInfo.latitude}
 		</div>
 	),
 }));
-vi.mock("@/components/map/SunPositionIndicator", () => ({
+mock.module("@/components/map/SunPositionIndicator", () => ({
 	SunPositionIndicator: ({ azimuth }: any) => <div data-testid="sun-indicator">Azimuth: {azimuth}</div>,
 }));
 

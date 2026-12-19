@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "bun:test";
+import { beforeEach, describe, expect, it, mock, vi } from "bun:test";
 
 import type { Coordinate } from "@routess/core";
 import { type Waypoint } from "@routess/core";
@@ -10,10 +10,10 @@ const sampleAndComputeMock = vi.fn(async () => ({ gainMeters: 0, lossMeters: 0, 
 const fetchMock = vi.fn();
 const trackEventMock = vi.fn();
 
-vi.mock("./services/elevation", () => ({
+mock.module("./services/elevation", () => ({
 	getDefaultElevationService: () => ({ sampleAndCompute: sampleAndComputeMock }),
 }));
-vi.mock("@/lib/analytics/track", () => ({ trackEvent: trackEventMock }));
+mock.module("@/lib/analytics/track", () => ({ trackEvent: trackEventMock }));
 
 import { useRoutingStore } from "@/features/routing/routingStore";
 
