@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "bun:test";
+import { beforeEach, describe, expect, it, mock, vi } from "bun:test";
 
 import { ApiDomainError } from "@routess/api-client";
 import type { Waypoint } from "@routess/core";
 
 const trackEventMock = vi.fn();
-vi.mock("@/lib/analytics/track", () => ({ trackEvent: trackEventMock }));
+mock.module("@/lib/analytics/track", () => ({ trackEvent: trackEventMock }));
 
 import { useRoutingStore } from "@/features/routing/routingStore";
 import type { ApiRoute, CreateRouteRequest } from "@/lib/api";

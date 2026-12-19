@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "bun:test";
+import { beforeEach, describe, expect, it, mock, vi } from "bun:test";
 
 import { type Waypoint } from "@routess/core";
 import type { Map as MapboxMap } from "mapbox-gl";
@@ -10,12 +10,12 @@ const sampleAndComputeMock = vi.fn(async () => ({ gainMeters: 0, lossMeters: 0, 
 const fetchMock = vi.fn();
 const getRouteMock = vi.fn();
 
-vi.mock("@/lib/api", async () => {
+mock.module("@/lib/api", async () => {
 	const original = await import("@/lib/api");
 	return { ...original, apiService: { ...original.apiService, getRoute: getRouteMock } };
 });
 
-vi.mock("./services/elevation", () => ({
+mock.module("./services/elevation", () => ({
 	getDefaultElevationService: () => ({
 		sampleAndCompute: sampleAndComputeMock,
 	}),

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "bun:test";
+import { beforeEach, describe, expect, it, mock, vi } from "bun:test";
 
 import { type Waypoint } from "@routess/core";
 import type { Map as MapboxMap } from "mapbox-gl";
@@ -6,8 +6,8 @@ import type { Map as MapboxMap } from "mapbox-gl";
 import { emptyHistory } from "@/features/routing/draft/history";
 
 const trackEventMock = vi.fn();
-vi.mock("@/lib/analytics/track", () => ({ trackEvent: trackEventMock }));
-vi.mock("@/features/routing/services/elevation", () => ({
+mock.module("@/lib/analytics/track", () => ({ trackEvent: trackEventMock }));
+mock.module("@/features/routing/services/elevation", () => ({
 	getDefaultElevationService: () => ({
 		sampleAndCompute: async () => ({ gainMeters: 0, lossMeters: 0, profile: [] }),
 	}),

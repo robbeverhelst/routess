@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "bun:test";
+import { beforeEach, describe, expect, it, mock, vi } from "bun:test";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -8,9 +8,9 @@ import { setLocalRouteBackend, useLocalRoutesStore } from "@/features/localRoute
 
 const trackEventMock = vi.fn();
 const emitAppEventMock = vi.fn();
-vi.mock("@/lib/analytics/track", () => ({ trackEvent: trackEventMock }));
-vi.mock("@/hooks/useAuthState", () => ({ useIsAuthenticated: () => false }));
-vi.mock("@/lib/app-events", () => ({ emitAppEvent: emitAppEventMock, onAppEvent: () => () => {} }));
+mock.module("@/lib/analytics/track", () => ({ trackEvent: trackEventMock }));
+mock.module("@/hooks/useAuthState", () => ({ useIsAuthenticated: () => false }));
+mock.module("@/lib/app-events", () => ({ emitAppEvent: emitAppEventMock, onAppEvent: () => () => {} }));
 
 import { LibraryPanel } from "../LibraryPanel";
 

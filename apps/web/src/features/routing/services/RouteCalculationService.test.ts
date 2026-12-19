@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
 
 import type { Coordinate } from "@routess/core";
 import { type Waypoint } from "@routess/core";
@@ -9,13 +9,13 @@ import { emptyHistory } from "@/features/routing/draft/history";
 const sampleAndComputeMock = vi.fn();
 const computeRouteMock = vi.fn();
 
-vi.mock("./elevation", () => ({
+mock.module("./elevation", () => ({
 	getDefaultElevationService: () => ({
 		sampleAndCompute: sampleAndComputeMock,
 	}),
 }));
 
-vi.mock("./valhallaClient", () => ({
+mock.module("./valhallaClient", () => ({
 	computeRoute: computeRouteMock,
 }));
 

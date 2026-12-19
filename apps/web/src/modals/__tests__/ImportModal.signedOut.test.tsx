@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "bun:test";
+import { beforeEach, describe, expect, it, mock, vi } from "bun:test";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -9,10 +9,10 @@ import { setLocalRouteBackend, useLocalRoutesStore } from "@/features/localRoute
 import { queryKeys } from "@/lib/query-client";
 
 const trackEventMock = vi.fn();
-vi.mock("@/lib/analytics/track", () => ({ trackEvent: trackEventMock }));
-vi.mock("@/hooks/useAuthState", () => ({ useIsAuthenticated: () => false }));
+mock.module("@/lib/analytics/track", () => ({ trackEvent: trackEventMock }));
+mock.module("@/hooks/useAuthState", () => ({ useIsAuthenticated: () => false }));
 // ProLock's Go Pro navigates; no router is mounted here.
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+mock.module("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 
 import { ImportModal } from "../ImportModal";
 
