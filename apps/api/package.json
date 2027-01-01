@@ -96,7 +96,7 @@
 		"@types/pg": "^8.15.4",
 		"@types/uuid": "^11.0.0",
 		"source-map-support": "^0.5.20",
-		"ts-loader": "^9.2.3",
+		"ts-loader": "^10.0.0",
 		"tsconfig-paths": "4.2.0",
 		"typescript": "~6.0.0"
 	}
