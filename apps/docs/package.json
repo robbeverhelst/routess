@@ -20,7 +20,7 @@
 		"@tailwindcss/postcss": "^4.1.7",
 		"fumadocs-core": "^16.8.5",
 		"fumadocs-mdx": "^15.0.0",
-		"fumadocs-openapi": "^12.0.0",
+		"fumadocs-openapi": "^13.0.0",
 		"fumadocs-ui": "^16.8.5",
 		"next": "^16.4.0",
 		"postcss": "^8.4.47",
