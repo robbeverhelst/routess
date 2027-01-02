@@ -3,6 +3,7 @@ import { REPO_URL } from "@/lib/i18n";
 
 import { GhIcon } from "./Icons";
 import { Logo } from "./Logo";
+import { Year } from "./Year";
 
 function FooterCol({ title, items }: { title: string; items: ReadonlyArray<{ label: string; href: string }> }) {
 	return (
@@ -63,7 +64,9 @@ export function Footer({ dict }: { dict: Dict }) {
 						fontFamily: "var(--font-mono)",
 					}}
 				>
-					<span>{dict.footer.copyright}</span>
+					<span>
+						© <Year /> {dict.footer.copyright}
+					</span>
 					<a href={dict.footer.madeBy.href} target="_blank" rel="noreferrer" style={{ color: "var(--ink-soft)" }}>
 						{dict.footer.madeBy.label}
 					</a>

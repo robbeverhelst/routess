@@ -112,6 +112,7 @@ export interface Dict {
 		colProduct: { title: string; items: ReadonlyArray<{ label: string; href: string }> };
 		colOpen: { title: string; items: ReadonlyArray<{ label: string; href: string }> };
 		colMore: { title: string; items: ReadonlyArray<{ label: string; href: string }> };
+		/** The line after "© <year> "; the footer adds the year itself (components/Year.tsx). */
 		copyright: string;
 		madeBy: { label: string; href: string };
 	};

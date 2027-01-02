@@ -199,7 +199,7 @@ export const nl: Dict = {
 				{ label: "Licentie (MIT)", href: "https://github.com/robbeverhelst/routess/blob/main/LICENSE" },
 			],
 		},
-		copyright: "© 2026 routess · MIT-licentie",
+		copyright: "routess · MIT-licentie",
 		madeBy: { label: "gemaakt door robbeverhelst", href: "https://robbeverhelst.com" },
 	},
 	dev: {
